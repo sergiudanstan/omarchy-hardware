@@ -1,0 +1,29 @@
+# vid/pid lines copied from the cores' boards.txt, as board fqbn vid pid.
+# arduino:avr 1.8.8, esp32:esp32 3.3.12
+arduino:avr:uno 2341 0043
+arduino:avr:uno 2341 0001
+arduino:avr:uno 2a03 0043
+arduino:avr:uno 2341 0243
+arduino:avr:uno 2341 006a
+arduino:avr:mega 2341 0010
+arduino:avr:mega 2341 0042
+arduino:avr:mega 2a03 0010
+arduino:avr:mega 2a03 0042
+arduino:avr:mega 2341 0210
+arduino:avr:mega 2341 0242
+arduino:avr:leonardo 2341 0036
+arduino:avr:leonardo 2341 8036
+arduino:avr:leonardo 2a03 0036
+arduino:avr:leonardo 2a03 8036
+arduino:avr:micro 2341 0037
+arduino:avr:micro 2341 8037
+arduino:avr:micro 2a03 0037
+arduino:avr:micro 2a03 8037
+arduino:avr:micro 2341 0237
+arduino:avr:micro 2341 8237
+esp32:esp32:adafruit_feather_esp32s3 239a 811b
+esp32:esp32:adafruit_feather_esp32s3_nopsram 239a 8113
+esp32:esp32:adafruit_feather_esp32s3_tft 239a 811d
+esp32:esp32:adafruit_qtpy_esp32s2 239a 8111
+esp32:esp32:adafruit_qtpy_esp32s3_nopsram 239a 8119
+esp32:esp32:adafruit_qtpy_esp32s3_n4r2 239a 8143

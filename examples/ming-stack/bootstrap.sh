@@ -73,12 +73,37 @@ if [[ -e certs/ca.key && ! -e ca/ca.key ]]; then
   mv certs/ca.key ca/ca.key
   echo "    moved the CA key from certs/ to ca/, out of the containers' reach"
 fi
+# Python 3.13+ verifies with VERIFY_X509_STRICT, which rejects a server
+# certificate without an Authority Key Identifier. OpenSSL 3.0 added the key
+# identifiers by itself; OpenSSL 4 adds them only when no -extfile is given, so
+# they are spelled out here.
+server_ext() {
+  printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' "$1"
+  printf 'keyUsage=critical,digitalSignature\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n'
+}
+# Signs certs/server.csr with the CA for the given subjectAltName list.
+sign_server() {
+  openssl x509 -req -in certs/server.csr -CA certs/ca.crt -CAkey ca/ca.key -CAcreateserial \
+    -days 825 -out certs/server.crt -extfile <(server_ext "$1") 2>/dev/null
+  rm -f certs/server.csr certs/ca.srl
+}
 REISSUED=false
-if [[ -s certs/server.crt ]]; then
+if [[ -s certs/server.crt && -z $(openssl x509 -in certs/server.crt -noout -ext authorityKeyIdentifier 2>/dev/null) ]]; then
+  # Issued by an older bootstrap: same key, same names, same CA, new certificate.
+  [[ -s ca/ca.key && -s certs/server.key ]] ||
+    die "certs/server.crt has no Authority Key Identifier, which Python 3.13+ rejects, and the CA key is gone; delete certs/ and ca/ to issue new ones"
+  san=$(openssl x509 -in certs/server.crt -noout -ext subjectAltName | tail -n +2 |
+    sed -e 's/^ *//' -e 's/IP Address:/IP:/g' -e 's/, /,/g')
+  openssl x509 -x509toreq -in certs/server.crt -signkey certs/server.key -out certs/server.csr 2>/dev/null
+  sign_server "$san"
+  REISSUED=true
+  echo "    re-issued certs/server.crt with key identifiers for $san"
+elif [[ -s certs/server.crt ]]; then
   echo "    keeping certs/ (delete it to issue new ones)"
 else
   REISSUED=true
-  host=$(hostname)
+  # hostname(1) is in inetutils, which a minimal Arch install does not have.
+  host=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)
   san="DNS:localhost,IP:127.0.0.1,DNS:mosquitto,DNS:influxdb,DNS:nodered,DNS:grafana,DNS:$host"
   [[ $host == *.* ]] || san+=",DNS:$host.local"
   [[ $BIND == 0.0.0.0 || $BIND == 127.0.0.1 ]] || NAMES="$NAMES $BIND"
@@ -104,13 +129,10 @@ else
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
     -subj "/CN=MING example CA ($host)" -keyout ca/ca.key -out certs/ca.crt \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign" \
-    -addext "nameConstraints=critical,$permit" 2>/dev/null
+    -addext "nameConstraints=critical,$permit" -addext "subjectKeyIdentifier=hash" 2>/dev/null
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$host" \
     -keyout certs/server.key -out certs/server.csr 2>/dev/null
-  openssl x509 -req -in certs/server.csr -CA certs/ca.crt -CAkey ca/ca.key -CAcreateserial \
-    -days 825 -out certs/server.crt 2>/dev/null \
-    -extfile <(printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' "$san")
-  rm -f certs/server.csr certs/ca.srl
+  sign_server "$san"
   echo "    issued for $san"
 fi
 chmod 644 certs/ca.crt certs/server.crt
@@ -236,7 +258,7 @@ chmod 600 client/*
 
 read -r target _ <<<"$MING_HOSTNAMES_ORIG"
 if [[ -z $target ]]; then
-  if [[ $BIND == 127.0.0.1 ]]; then target=127.0.0.1; else target=$(hostname); fi
+  if [[ $BIND == 127.0.0.1 ]]; then target=127.0.0.1; else target=$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname); fi
 fi
 # Literal on purpose: written into config.toml, where the plugin expands it.
 # shellcheck disable=SC2088

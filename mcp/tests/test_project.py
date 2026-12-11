@@ -194,3 +194,34 @@ def test_main_notifies_on_failure(env, monkeypatch):
     assert project.main([PORT]) == 1
     assert "not found" in messages[0]
     assert project.main([]) == 2
+
+
+NATIVE_S3 = {
+    "port": PORT, "vid": "303a", "pid": "1001", "serial": "34:B7:DA:5A:E4:88", "manufacturer": "Espressif",
+    "product": "USB JTAG/serial debug unit", "board_type": "esp32_native_usb",
+    "friendly_name": "ESP32 (native USB)", "suggested_fqbn": None, "suggested_baud": 115200,
+}
+
+
+def test_project_uses_the_profile_the_user_bound(env, monkeypatch):
+    board = dict(NATIVE_S3)
+    monkeypatch.setattr(project, "enumerate_boards", lambda: [board])
+    journal.set_chip(board, {"chip": "ESP32-S3", "chip_detail": "ESP32-S3 (QFN56)", "mac": "34:b7:da:5a:e4:88"})
+    journal.set_profile(board, "lilygo_t_qt_pro")
+    context = json.loads((project.create(PORT) / "board.json").read_text())
+    assert context["profile"]["id"] == "lilygo_t_qt_pro"
+    assert context["board"]["suggested_fqbn"].startswith("esp32:esp32:esp32s3")
+
+
+def test_native_esp32_without_a_binding_gets_no_guessed_carrier(env, monkeypatch):
+    board = dict(NATIVE_S3)
+    monkeypatch.setattr(project, "enumerate_boards", lambda: [board])
+    journal.set_chip(board, {"chip": "ESP32-S3", "chip_detail": "ESP32-S3 (QFN56)", "mac": "34:b7:da:5a:e4:88"})
+    context = json.loads((project.create(PORT) / "board.json").read_text())
+    assert context["profile"] is None, "esp32:esp32:esp32s3 fits many carriers; the DevKitC pinout is a guess"
+
+
+def test_sketch_roots_written_with_a_tilde_count(env, monkeypatch):
+    monkeypatch.setattr(project, "load_config", lambda: Config(allow_flash=True, sketch_roots=("~/../projects",)))
+    folder = project.create(PORT)
+    assert json.loads((folder / "board.json").read_text())["flash"]["project_inside_sketch_roots"] is True

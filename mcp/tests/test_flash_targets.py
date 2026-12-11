@@ -172,14 +172,15 @@ def test_a_failed_flash_read_leaves_no_partial_image(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "identify", lambda port: {"mac": "24:0a:c4:aa:bb:cc", "chip": "ESP32"})
     monkeypatch.setattr(backup, "backups_root", lambda: tmp_path / "backups")
 
-    def partial(port, *args, timeout=60):
-        (tmp_path / "backups" / "240ac4aabbcc" / f".reading-{backup.os.getpid()}.bin").write_bytes(b"F" * 10)
+    def partial(port, *args, timeout=60, **options):
+        # The image is read beside the chip folders and filed only once the read names its chip.
+        (tmp_path / "backups" / f".reading-{backup.os.getpid()}.bin").write_bytes(b"F" * 10)
         raise errors.ToolError(errors.SERIAL_ERROR, "esptool timed out.")
 
     monkeypatch.setattr(backup, "_esptool", partial)
     with pytest.raises(errors.ToolError):
         backup.create("/dev/ttyUSB0")
-    assert list((tmp_path / "backups" / "240ac4aabbcc").iterdir()) == []
+    assert list((tmp_path / "backups").iterdir()) == []
 
 
 @pytest.mark.parametrize("pid", ["1001", "0002"])

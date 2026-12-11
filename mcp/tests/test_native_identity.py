@@ -39,7 +39,7 @@ def test_native_ids_have_no_usb_chip_guess(pid):
 
 def test_probe_records_names_and_describe_exposes_block(connected):
     journal.set_label(connected, "bench")
-    result = server.board_probe(connected["port"])
+    result = server.board_probe(connected["port"], confirm=True)
     assert result == {"ok": True, "port": connected["port"], **INFO, "suggested_fqbn": FQBN, "tracked": True,
                       "profile_candidates": board_profiles.candidates("303a", "1001", "ESP32-S3", 4, 2)}
     recorded = journal.history(connected)["chip"]
@@ -78,7 +78,7 @@ def test_display_reads_once_and_old_schema_loads(connected, monkeypatch):
 
 def test_untracked_probe_only_caches_result(connected):
     connected.update(vid="1a86", pid="7523", board_type="unknown", serial=None)
-    result = server.board_probe(connected["port"])
+    result = server.board_probe(connected["port"], confirm=True)
     assert result["ok"] and result["tracked"] is False
     assert not journal.journal_dir().exists()
     assert server.fingerprints.accepts(connected, FQBN)["chip"] == "ESP32-S3"
@@ -86,7 +86,7 @@ def test_untracked_probe_only_caches_result(connected):
 
 
 def test_probe_cache_expires_and_does_not_follow_another_adapter(connected, monkeypatch):
-    server.board_probe(connected["port"])
+    server.board_probe(connected["port"], confirm=True)
     assert server.fingerprints.accepts({**connected, "serial": "other"}, FQBN) is None
     later = fingerprint.time.monotonic() + fingerprint.CACHE_SECONDS + 1
     monkeypatch.setattr(fingerprint.time, "monotonic", lambda: later)
@@ -108,7 +108,7 @@ def test_native_empty_fingerprint_suggests_probe_and_audits(connected, monkeypat
     monkeypatch.setattr(server.sessions, "close", lambda *a: None)
     monkeypatch.setattr(fingerprint, "capture", lambda *a: b"noise")
     monkeypatch.setattr(server.audit, "note", lambda event, **kw: events.append(event))
-    result = server.fingerprint_board(connected["port"])
+    result = server.fingerprint_board(connected["port"], confirm=True)
     assert result["ok"] and not result["identified"] and "board_probe" in result["hint"]
     assert events == ["fingerprint_board"]
 
@@ -194,7 +194,7 @@ def test_real_fqbn_boards_keep_existing_gate(connected, upload, vid, pid, kind, 
 
 def test_probe_of_bridge_still_requires_fingerprinted_opt_in(connected, upload, monkeypatch):
     connected.update(vid="10c4", pid="ea60", board_type="unknown")
-    server.board_probe(connected["port"])
+    server.board_probe(connected["port"], confirm=True)
     assert perform()["error"]["code"] == errors.UNKNOWN_BOARD
     monkeypatch.setattr(server, "_config", lambda: Config(allow_flash=True, sketch_roots=("/s",),
                                                         allow_fingerprinted=True))
@@ -217,7 +217,7 @@ def test_probe_audit_is_best_effort(connected, monkeypatch):
         raise OSError("not writable")
 
     monkeypatch.setattr(server.audit, "note", unavailable)
-    assert server.board_probe(connected["port"])["ok"]
+    assert server.board_probe(connected["port"], confirm=True)["ok"]
 
 
 def test_classic_probe_accepts_the_same_fqbns_as_rom(connected):
@@ -247,3 +247,22 @@ def test_wrong_binding_cannot_authorize_upload(connected, upload, monkeypatch):
     result = perform()
     assert result["error"]["code"] == errors.BOARD_MISMATCH
     assert not {"budget", "write"} & {e[0] for e in upload}
+
+
+def test_identity_probes_need_confirmation_and_do_not_touch_the_board_without_it(connected, monkeypatch):
+    # Both restart running firmware (marketplace review of 6b01270), so neither runs without confirm=true.
+    touched = []
+    monkeypatch.setattr(server.espchip, "probe", lambda port: touched.append("probe") or dict(INFO))
+    monkeypatch.setattr(server.sessions, "open", lambda *a: touched.append("open"))
+    for result in (server.board_probe(connected["port"]), server.fingerprint_board(connected["port"])):
+        assert result["error"]["code"] == errors.UNCONFIRMED
+        assert "confirm=true" in result["error"]["hint"]
+    assert touched == []
+
+
+def test_slack_cannot_reset_a_board():
+    from omarchy_hardware import slack_bridge
+
+    tiers = slack_bridge.tier_tools(slack_bridge.tool_annotations())
+    for tier, allowed in tiers.items():
+        assert not {"fingerprint_board", "board_probe"} & set(allowed), tier

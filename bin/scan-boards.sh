@@ -30,7 +30,7 @@ trap 'rm -f "$errors"' EXIT
 
 # -B keeps __pycache__ out of the plugin folder: the shell watches this directory
 # and treats any new file as a plugin change worth reloading.
-if ! output=$(PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -B -s -m omarchy_hardware.boards 2>"$errors"); then
+if ! output=$(PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -P -B -s -m omarchy_hardware.boards 2>"$errors"); then
   # The widget polls this on a timer; a hard failure must still parse as JSON
   # or the bar would silently freeze on stale data. The end of a traceback
   # names the error; its start is only the call stack.

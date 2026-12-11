@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from omarchy_hardware.ids import fqbn_satisfies, identify, identify_nucleo, identify_rp2_app
@@ -10,7 +12,7 @@ def test_official_uno_is_flashable():
 
 
 def test_pico_w_has_its_own_fqbn():
-    info = identify_rp2_app("f00a", None)
+    info = identify_rp2_app("f00a", "Pico W")
     assert info.board_type == "rp2040"
     assert info.fqbn == "rp2040:rp2040:rpipicow"
 
@@ -18,8 +20,25 @@ def test_pico_w_has_its_own_fqbn():
 def test_ambiguous_0009_is_not_named_a_pico_w():
     # pico-sdk's RP2350 CDC PID, and an arduino-pico Pico with Keyboard + Mouse.
     assert identify("2e8a", "0009").board_type == "unknown"
-    assert identify_rp2_app("0009", None) is None
+    assert identify_rp2_app("0009", None).board_type == "rp2"
     assert identify_rp2_app("0009", "Pico").fqbn == "rp2040:rp2040:rpipico"
+
+
+@pytest.mark.parametrize(("pid", "product"), [
+    ("0005", "Board in FS mode"),  # MicroPython, on a Pico, Pico W, Pico 2 or Pico 2 W alike
+    ("000a", "My pico-sdk gadget"),
+    ("000f", None),
+    ("f00a", None),
+    ("0005", "Pico 2"),  # MicroPython's PID is no arduino-pico board's PID
+])
+def test_rp2_firmware_that_does_not_name_its_board_offers_every_pico(pid, product):
+    info = identify_rp2_app(pid, product)
+    assert info.board_type == "rp2" and info.fqbn is None
+
+
+def test_rp2_debug_probe_and_bootsel_are_not_running_boards():
+    assert identify_rp2_app("000c", "Debugprobe on Pico (CMSIS-DAP)") is None
+    assert identify_rp2_app("0003", None) is None
 
 
 @pytest.mark.parametrize(
@@ -29,7 +48,6 @@ def test_ambiguous_0009_is_not_named_a_pico_w():
         ("f00a", "Pico W", "rp2040", "rp2040:rp2040:rpipicow"),
         # A running Pico 2 reuses the RP2350 BOOTSEL PID.
         ("000f", "Pico 2", "rp2350", "rp2040:rp2040:rpipico2"),
-        ("000f", None, "rp2350", "rp2040:rp2040:rpipico2"),
         ("f00f", "Pico 2W", "rp2350", "rp2040:rp2040:rpipico2w"),
         # HID libraries flip PID bits; the product string still names the board.
         ("000c", "Pico 2", "rp2350", "rp2040:rp2040:rpipico2"),
@@ -43,8 +61,8 @@ def test_running_rp2_boards_are_named_by_product_then_pid(pid, product, board_ty
 
 
 def test_rp2_hid_pid_without_a_product_is_not_guessed():
-    assert identify_rp2_app("000e", None) is None
-    assert identify_rp2_app("000e", "Custom gadget") is None
+    assert identify_rp2_app("000e", None).fqbn is None
+    assert identify_rp2_app("000e", "Custom gadget").fqbn is None
 
 
 @pytest.mark.parametrize(
@@ -166,6 +184,21 @@ def test_nucleo_label_names_board_and_fqbn():
     assert info.fqbn == "STMicroelectronics:stm32:Nucleo_64:pnum=NUCLEO_F411RE"
 
 
+def test_nucleo_node_label_names_f401re():
+    # This machine's ST-LINK (firmware 0221) mounts as NODE_F401RE, not NOD_.
+    info = identify_nucleo("NODE_F401RE")
+    assert info.board_type == "stm32_nucleo"
+    assert info.friendly_name == "STM32 Nucleo-F401RE"
+    assert info.fqbn == "STMicroelectronics:stm32:Nucleo_64:pnum=NUCLEO_F401RE"
+
+
+def test_unlisted_node_label_is_named_without_guessing_fqbn():
+    info = identify_nucleo("NODE_U575ZI")
+    assert info.board_type == "unknown"
+    assert info.friendly_name == "STM32 Nucleo-U575ZI"
+    assert info.fqbn is None
+
+
 def test_unlisted_nucleo_label_is_named_without_guessing_fqbn():
     info = identify_nucleo("NOD_U575ZI")
     assert info.board_type == "unknown"
@@ -177,3 +210,39 @@ def test_non_nucleo_labels_are_ignored():
     assert identify_nucleo(None) is None
     assert identify_nucleo("DIS_F407VG") is None
     assert identify_nucleo("NOD_") is None
+
+
+def _core_usb_ids():
+    path = Path(__file__).parent / "data" / "core_usb_ids.txt"
+    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line and line[0] != "#"]
+    return [(fqbn, vid, pid) for fqbn, vid, pid in rows]
+
+
+# The Caterina bootloader's PIDs: a Leonardo or Micro shows them for a few seconds while uploading.
+BOOTLOADER_PIDS = {"0036", "0037", "0237"}
+
+
+@pytest.mark.parametrize(("fqbn", "vid", "pid"), _core_usb_ids())
+def test_usb_ids_match_the_cores_boards_txt(fqbn, vid, pid):
+    if pid in BOOTLOADER_PIDS:
+        return
+    assert identify(vid, pid).fqbn == fqbn, f"{vid}:{pid} should be {fqbn}"
+
+
+def test_no_board_id_contradicts_the_cores_boards_txt():
+    from omarchy_hardware.ids import BOARDS
+
+    snapshot = {(vid, pid): fqbn for fqbn, vid, pid in _core_usb_ids()}
+    covered = {fqbn.rsplit(":", 1)[0] for fqbn in snapshot.values()}
+    for (vid, pid), info in BOARDS.items():
+        if info.fqbn and info.fqbn.rsplit(":", 1)[0] in covered and info.fqbn in snapshot.values():
+            assert snapshot.get((vid, pid)) == info.fqbn, f"{vid}:{pid} {info.friendly_name}"
+    adafruit_esp32 = {key: info for key, info in BOARDS.items()
+                      if key[0] == "239a" and info.fqbn and info.fqbn.startswith("esp32:")}
+    assert all(snapshot.get(key) == info.fqbn for key, info in adafruit_esp32.items())
+
+
+@pytest.mark.parametrize("label", ["NUCLEO", "nucleo"])
+def test_a_bare_nucleo_label_names_the_board_without_guessing_the_part(label):
+    info = identify_nucleo(label)
+    assert info is not None and info.fqbn is None and "ST-LINK firmware" in info.friendly_name

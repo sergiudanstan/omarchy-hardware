@@ -21,12 +21,13 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
-from . import board_profiles, journal, project
-from .boards import enumerate_boards
+from . import journal, project
+from .boards import enumerate_boards, profile_id_of, with_labels
 from .errors import ToolError
+from .flash import arduino_cli_path
 
 NOTIFY_SEND = "/usr/bin/notify-send"
-ARDUINO_CLI = os.environ.get("OMARCHY_HARDWARE_ARDUINO_CLI", "/usr/local/bin/arduino-cli")
+ARDUINO_CLI = arduino_cli_path()
 EXPIRE_MS = 60_000
 WAIT_TIMEOUT_S = 90
 
@@ -38,11 +39,9 @@ def describe(port: str) -> dict[str, Any] | None:
                 history = journal.history(board)
             except ToolError:
                 history = {"tracked": False}
-            return {
-                "board": board,
-                "history": history,
-                "profile_id": board_profiles.profile_id_for_fqbn(board.get("suggested_fqbn")),
-            }
+            # The bar's view of the board: label, probed chip and bound profile.
+            board = with_labels([board])[0]
+            return {"board": board, "history": history, "profile_id": profile_id_of(board)}
     return None
 
 

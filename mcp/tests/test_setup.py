@@ -59,6 +59,12 @@ DOCTOR = ROOT / "bin" / "doctor.sh"
 
 
 def _doctor(env):
+    """Ids doctor.sh reports, blocking problems and optional advice alike."""
+    report = _doctor_report(env)
+    return {item["id"] for item in report["problems"] + report["advice"]}
+
+
+def _doctor_report(env):
     import json
 
     merged = os.environ.copy()
@@ -71,7 +77,7 @@ def _doctor(env):
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    return {problem["id"] for problem in json.loads(result.stdout)["problems"]}
+    return json.loads(result.stdout)
 
 
 def _isolated_env(tmp_path, **extra):
@@ -365,3 +371,68 @@ def test_doctor_does_not_ask_for_esp32_without_device(tmp_path):
     usb = _fake_usb(tmp_path, "2341", "0043")
     problems = _doctor(_isolated_env(tmp_path, OMARCHY_HARDWARE_USB_SYSFS=str(usb)))
     assert "esp32-core" not in problems
+
+
+def test_optional_tools_are_advice_and_do_not_block_ready(tmp_path):
+    # Serial, GPIO and board listing work without arduino-cli or a board core,
+    # and setup.sh cannot install them, so they must not mark setup incomplete.
+    usb = tmp_path / "usb"
+    for name, vendor in (("1-1", "0483"), ("1-2", "2e8a"), ("1-3", "303a")):
+        device = usb / name
+        device.mkdir(parents=True)
+        (device / "idVendor").write_text(vendor + "\n")
+        (device / "idProduct").write_text("374b\n")
+    report = _doctor_report(_isolated_env(tmp_path, OMARCHY_HARDWARE_USB_SYSFS=str(usb),
+                                          OMARCHY_HARDWARE_ARDUINO_CLI=str(tmp_path / "nowhere" / "arduino-cli")))
+    advice = {item["id"] for item in report["advice"]}
+    problems = {item["id"] for item in report["problems"]}
+    assert {"arduino-cli", "stm32-core", "rp2040-core", "esp32-core"} <= advice
+    assert not advice & problems
+
+
+def test_setup_and_doctor_find_archs_packaged_arduino_cli():
+    # Without an override, /usr/bin/arduino-cli (pacman) is used when /usr/local/bin has none.
+    for script in ("setup.sh", "doctor.sh"):
+        text = (ROOT / "bin" / script).read_text()
+        assert "/usr/local/bin/arduino-cli" in text and "/usr/bin/arduino-cli" in text, script
+
+
+def test_setup_dry_run_prints_the_mcp_registration_command(tmp_path):
+    result = _run("--dry-run", env=_isolated_env(tmp_path, USER=os.environ.get("USER") or "nobody"))
+    assert result.returncode == 0, result.stderr
+    assert f"claude mcp add --scope user omarchy-hardware -- {ROOT}/bin/hardware-mcp" in result.stdout
+
+
+def test_setup_runs_without_user_set(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k not in ("USER", "LOGNAME")}
+    env.update(_isolated_env(tmp_path))
+    result = subprocess.run(["bash", str(SETUP), "--dry-run"], capture_output=True, text=True,  # noqa: S603, S607
+                            env=env, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_setup_and_doctor_notice_a_venv_from_another_python(tmp_path):
+    venv = tmp_path / "data" / "omarchy-hardware" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    python = venv / "bin" / "python"
+    python.write_text("#!/bin/sh\nexit 0\n")
+    python.chmod(0o700)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 2.7.18\n")
+    assert "venv-python" in _doctor(_isolated_env(tmp_path))
+    result = _run("--dry-run", env=_isolated_env(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert "built for Python 2.7" in result.stdout and "venv --clear" in result.stdout
+
+
+def test_panel_launchers_ignore_python_files_in_the_working_directory(tmp_path):
+    # The bar runs these from $HOME and the MCP server from a project folder;
+    # a json.py there must not replace the standard module (python -P).
+    marker = tmp_path / "shadowed"
+    (tmp_path / "json.py").write_text(f"open({str(marker)!r}, 'w').close()\nraise SystemExit(3)\n")
+    for script in ("scan-boards.sh", "panel-status.sh"):
+        result = subprocess.run(["bash", str(ROOT / "bin" / script)], capture_output=True, text=True,  # noqa: S603, S607
+                                cwd=tmp_path, env=_isolated_env(tmp_path, PATH=os.environ["PATH"]), check=False)
+        assert not marker.exists(), script
+        assert result.stdout.strip().startswith("{"), (script, result.stdout, result.stderr)
+    for script in ("hardware-mcp", "slack-bridge.sh", "board-arrived.sh", "start-project.sh", "hardware"):
+        assert " -P " in (ROOT / "bin" / script).read_text(), script

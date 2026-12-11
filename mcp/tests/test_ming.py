@@ -2,6 +2,7 @@
 
 import json
 import os
+import ssl
 
 import pytest
 from ming_fakes import FakeBroker, FakeHttp, json_route, wait_for
@@ -638,6 +639,7 @@ def test_https_verifies_against_the_configured_ca(monkeypatch, pki):
         _use(monkeypatch, ming_grafana=(MingGrafana("tls", fake.url),))
         probe = server.ming_status()["grafana"][0]
         assert probe["reachable"] is False and "TLS failed" in probe["error"]
+        assert "unable to get local issuer certificate" in probe["error"]
     finally:
         fake.close()
 
@@ -648,7 +650,7 @@ def test_https_rejects_a_certificate_for_another_name(pki, tmp_path):
     ca_file, context = make_pki(tmp_path, san="DNS:grafana.elsewhere.test")
     fake = FakeHttp({("GET", "/x"): json_route(200, {})}, tls=context)
     try:
-        with pytest.raises(http_lite.HttpError, match="TLS failed"):
+        with pytest.raises(http_lite.HttpError, match="TLS failed .*mismatch"):
             http_lite.request("GET", f"{fake.url}/x", timeout=2, ca_file=str(ca_file))
     finally:
         fake.close()
@@ -725,3 +727,20 @@ def test_invalid_header_error_does_not_repeat_credentials(http_factory):
     fake = http_factory({})
     with pytest.raises(http_lite.HttpError, match="^the request contains an invalid HTTP header or URL$"):
         http_lite.request("GET", fake.url + "/x", headers={"Authorization": "Bearer public-marker\ninvalid"}, timeout=2)
+
+
+def test_tls_detail_keeps_the_verify_reason_and_drops_markup():
+    exc = ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+    exc.verify_message = "Missing Authority Key Identifier"
+    exc.reason = "CERTIFICATE_VERIFY_FAILED"
+    assert http_lite.tls_detail(exc) == "certificate verify failed: Missing Authority Key Identifier"
+    other = ssl.SSLError(1, "x")
+    other.reason = "WRONG_VERSION_NUMBER <b>"
+    assert http_lite.tls_detail(other) == "WRONG_VERSION_NUMBER b"
+
+
+def test_strict_certificate_failures_say_how_to_reissue():
+    exc = http_lite.HttpError("TLS failed (certificate verify failed: Missing Authority Key Identifier)")
+    assert "bootstrap.sh" in ming._http_failure("Grafana", "lab", exc).hint
+    plain = http_lite.HttpError("could not reach the service (ConnectionRefusedError)")
+    assert "bootstrap.sh" not in ming._http_failure("Grafana", "lab", plain).hint

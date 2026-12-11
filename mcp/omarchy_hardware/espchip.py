@@ -15,6 +15,11 @@ from .ids import ESP_CHIP_FQBNS
 BAUD = "460800"
 MAC = re.compile(r"^MAC:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5}(?:(?::[0-9a-f]{2}){2})?)\s*$", re.I | re.M)
 CHIP = re.compile(r"^(?:Chip is|Chip type:)\s*([^\r\n]+)", re.M)
+# esptool's own chip family name (CHIP_NAME), printed when it connects. The
+# "Chip type" detail varies by package and revision (ESP32-S3R8, ESP8685, ...).
+CONNECTED = re.compile(r"^Connected to (ESP32(?:-[A-Z0-9]+)?) on ", re.M)
+# Package names of the "Chip type" line that are not prefixed with their family.
+DETAIL_FAMILIES = (("ESP8685", "ESP32-C3"), ("ESP8686", "ESP32-C3"), ("ESP8684", "ESP32-C2"))
 DETAIL = re.compile(r"[A-Za-z0-9 ()._/-]{1,120}")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
@@ -43,9 +48,10 @@ def esptool_path() -> str:
                     "Install the ESP32 core (it ships esptool), or set OMARCHY_HARDWARE_ESPTOOL to esptool v5+.")
 
 
-def _esptool(port: str, *args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+def _esptool(port: str, *args: str, timeout: int = 60, options: tuple[str, ...] = ("--baud", BAUD),
+             ) -> subprocess.CompletedProcess:
     try:
-        return flash.run_group([esptool_path(), "--port", port, "--baud", BAUD, *args], timeout)
+        return flash.run_group([esptool_path(), "--port", port, *options, *args], timeout)
     except (subprocess.TimeoutExpired, OSError) as exc:
         raise ToolError(errors.SERIAL_ERROR, "esptool failed or timed out.",
                         "Hold BOOT while it connects, then retry.") from exc
@@ -66,8 +72,17 @@ def _identity(result: subprocess.CompletedProcess) -> dict[str, str]:
     if not DETAIL.fullmatch(detail):
         raise ToolError(errors.UNSUPPORTED_OPERATION, "esptool did not report a supported ESP32 chip.")
     name = detail.split(" ", 1)[0]
-    family = name if name in ESP_CHIP_FQBNS else None
-    if re.fullmatch(r"ESP32-(?:D0WD[A-Z0-9-]*|D2WD|S0WD|U4WDH|PICO-[A-Z0-9-]+)", name):
+    connected = CONNECTED.search(text)
+    family = connected[1] if connected and connected[1] in ESP_CHIP_FQBNS else None
+    if family is None:
+        family = name if name in ESP_CHIP_FQBNS else None
+    if family is None:
+        family = next((fam for prefix, fam in DETAIL_FAMILIES if name.startswith(prefix)), None)
+    if family is None:
+        # ESP32-S3R8 -> ESP32-S3; the longest family first, so ESP32-C3 is not read as ESP32.
+        family = next((fam for fam in sorted(ESP_CHIP_FQBNS, key=len, reverse=True)
+                       if fam != "ESP32" and name.startswith(fam)), None)
+    if family is None and re.fullmatch(r"ESP32-(?:D0WD[A-Z0-9-]*|D2WD|S0WD|U4WDH|PICO-[A-Z0-9-]+)", name):
         family = "ESP32"
     if family is None:
         raise ToolError(errors.UNSUPPORTED_OPERATION, "esptool reported an unknown chip family.")
@@ -80,6 +95,35 @@ def _identity(result: subprocess.CompletedProcess) -> dict[str, str]:
 def identify(port: str) -> dict[str, str]:
     """Quick live chip family and factory MAC check, resetting running firmware."""
     return _identity(_esptool(port, "read-mac"))
+
+
+# Leaves the chip in its ROM bootloader at the ROM's own baud rate, without the
+# stub flasher, so the next esptool run can continue the same device session
+# with --before no-reset. A board plugged in between the two runs is running its
+# firmware, not the ROM bootloader, so the second run cannot sync with it.
+HOLD_IN_BOOTLOADER = ("--baud", "115200", "--no-stub", "--after", "no-reset")
+CONTINUE_SESSION = ("--baud", BAUD, "--before", "no-reset")
+
+
+def identify_and_hold(port: str) -> dict[str, str]:
+    """identify(), then keep the chip in its ROM bootloader for a run with CONTINUE_SESSION."""
+    return _identity(_esptool(port, "read-mac", options=HOLD_IN_BOOTLOADER))
+
+
+def usb_instance(port: str) -> tuple[str, str | None, str | None] | None:
+    """The USB device behind a tty: its bus path plus bus and device numbers.
+
+    The kernel gives a device a new device number every time it enumerates, so
+    a board unplugged and replaced (even on the same port name and socket)
+    comes back with a different tuple.
+    """
+    from .boards import _find_usb_device_dir, _read_attr
+
+    name = os.path.basename(os.path.realpath(port))
+    usb_dir = _find_usb_device_dir(f"/sys/class/tty/{name}/device")
+    if usb_dir is None:
+        return None
+    return os.path.basename(usb_dir), _read_attr(usb_dir, "busnum"), _read_attr(usb_dir, "devnum")
 
 
 def probe(port: str) -> dict[str, Any]:

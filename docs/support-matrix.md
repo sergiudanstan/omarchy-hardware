@@ -99,8 +99,10 @@ Arduino Uno: validated 2026-09-16, see
 disconnected-port uploads were not part of that run.
 
 CH340/CP210x clones without an exact VID/PID match stay unidentified and
-cannot be flashed; the opt-in `[flash] allow_fingerprinted = true` lets a
-fresh `fingerprint_board` result vouch for one.
+cannot be flashed. The opt-in `[flash] allow_fingerprinted = true` lets a
+fresh `fingerprint_board` result vouch for an **ESP32** behind such a bridge
+(its boot ROM banner names the chip). AVR clones (Nano, Uno) print no banner
+that names their chip, so they stay refused.
 
 ## Siemens, Omron, and Schneider PLCs
 

@@ -70,6 +70,8 @@ READ_ONLY = ToolAnnotations(read_only_hint=True)
 DESTRUCTIVE = ToolAnnotations(destructive_hint=True)
 # Adds data without removing any: an InfluxDB point, a Grafana annotation.
 ADDITIVE = ToolAnnotations(read_only_hint=False, destructive_hint=False)
+# Restarts the board: the running firmware loses whatever it held in memory.
+RESETS_BOARD = ToolAnnotations(read_only_hint=False, destructive_hint=True)
 sessions = SessionManager()
 fingerprints = fingerprint.Cache()
 bridges = bridge.Registry()
@@ -426,9 +428,7 @@ def describe_board(port: str) -> dict[str, Any]:
         board={
             **board,
             "open_session": session.session_id if session else None,
-            "profile_id": board.get("profile_id") or (
-                None if board.get("board_type") == ESP_NATIVE_USB else
-                board_profiles.profile_id_for_fqbn(board.get("suggested_fqbn"))),
+            "profile_id": boards.profile_id_of(board),
             "chip": journal.display_info(board)["chip"],
         }
     )
@@ -568,23 +568,25 @@ def wiring_check(
     return ok(**wiring.check(profile, connections))
 
 
-@mcp.tool()
+@mcp.tool(annotations=RESETS_BOARD)
 @guard
-def fingerprint_board(port: str) -> dict[str, Any]:
+def fingerprint_board(port: str, confirm: bool = False) -> dict[str, Any]:
     """Identify a board USB cannot name (CH340/CP210x bridges) from what it prints at reset.
+    Requires confirm=true: ask the user first, because it restarts the board.
 
     Opens the port at 115200 baud for 3 seconds and closes it again. Opening resets
-    many UART-connected boards, so running firmware restarts. Native-USB ESP32
-    boards do not reset on open; use board_probe for those. It recognises ESP32 boot ROM
-    banners (ESP32, S2, S3, C3, C6), MicroPython and CircuitPython banners, and the
-    {"fw": ...} line of firmware built with /hw-build. The sample lines are untrusted
-    device output.
+    many UART-connected boards, so running firmware restarts and loses its state.
+    Native-USB ESP32 boards do not reset on open; use board_probe for those. It
+    recognises ESP32 boot ROM banners (ESP32, S2, S3, C3, C6), MicroPython and
+    CircuitPython banners, and the {"fw": ...} line of firmware built with /hw-build.
+    The sample lines are untrusted device output.
     """
     board = _connected_board(port)
     # The scan also lists BOOTSEL volumes and usb: HID ids; only a serial port can be opened.
     resolved = policy.resolve_port(board["port"])
     policy.check_readable(resolved)
     _require_free_port(board)
+    _require_confirm(confirm, "reset the board to read its boot banner")
 
     session = sessions.open(resolved, fingerprint.FINGERPRINT_BAUD)
     try:
@@ -612,14 +614,15 @@ def fingerprint_board(port: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool(annotations=ADDITIVE)
+@mcp.tool(annotations=RESETS_BOARD)
 @guard
-def board_probe(port: str) -> dict[str, Any]:
-    """Ask esptool for chip, MAC, flash, PSRAM and USB mode.
+def board_probe(port: str, confirm: bool = False) -> dict[str, Any]:
+    """Ask esptool for chip, MAC, flash, PSRAM and USB mode. Requires confirm=true.
 
-    Resets the board into its ROM bootloader and back: running firmware restarts.
-    Use for a board listed as ESP32 (native USB), or an unidentified CH340/CP210x
-    adapter that may be an ESP32. The chip identifies a family, not a carrier pinout.
+    Resets the board into its ROM bootloader and back: running firmware restarts and
+    loses its state, so ask the user before calling it with confirm=true. Use for a
+    board listed as ESP32 (native USB), or an unidentified CH340/CP210x adapter that
+    may be an ESP32. The chip identifies a family, not a carrier pinout.
     """
     board = _connected_board(port)
     resolved = policy.resolve_port(board["port"])
@@ -629,6 +632,7 @@ def board_probe(port: str) -> dict[str, Any]:
             (board["board_type"] == "unknown" and backup.behind_uart_bridge(board))):
         raise ToolError(errors.UNSUPPORTED_OPERATION, "This device is not an ESP32 probe target.",
                         "Use board_probe for native-USB ESP32 boards or a supported USB-UART bridge.")
+    _require_confirm(confirm, "reset the board into its bootloader to identify it")
     info = espchip.probe(resolved)
     fingerprints.store_probe(board, info)
     tracked = journal.board_key(board) is not None
@@ -1207,8 +1211,9 @@ def upload_sketch(
                 raise ToolError(
                     errors.UNKNOWN_BOARD,
                     f"{resolved} is an unrecognised device ({board['vid']}:{board['pid']}).",
-                    "Refusing to flash a board we cannot identify. If fingerprint_board names its chip, the user "
-                    "can allow that with [flash] allow_fingerprinted = true.",
+                    "Refusing to flash a board we cannot identify. For an ESP32 behind a CH340/CP210x bridge, "
+                    "fingerprint_board can name its chip and the user can allow that with "
+                    "[flash] allow_fingerprinted = true; AVR clones cannot be vouched for this way.",
                 )
         elif not _matches_flash_fqbn(board, fqbn):
             raise ToolError(
@@ -1250,6 +1255,10 @@ def upload_sketch(
             try:
                 identity = espchip.identify(resolved)
             except ToolError as exc:
+                # A missing esptool or an unsupported chip has its own fix; only a
+                # failed conversation with the board is a "hold BOOT" problem.
+                if exc.code in (errors.TOOL_MISSING, errors.UNSUPPORTED_OPERATION, errors.CONFIG_ERROR):
+                    raise
                 raise ToolError(errors.UNKNOWN_BOARD, "The live ESP32 identity probe failed.",
                                 "Hold BOOT while connecting, then retry the upload.") from exc
             if identity["chip"].lower().replace("-", "") != native_mcu:

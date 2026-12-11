@@ -28,9 +28,33 @@ function parseScan(raw) {
   }
 }
 
+// A board the plugin knows something about: its USB ID names it, or the user
+// labelled it, its chip was probed, or a profile is bound to it. Classic ESP32
+// boards and Nano clones sit behind a generic CH340/CP210x bridge, so USB alone
+// calls them "unknown" even after the user has identified them.
+function identified(b) {
+  if (!b) return false;
+  if (b.board_type !== "unknown") return true;
+  return [b.label, b.chip, b.profile_name].some(function (v) { return typeof v === "string" && v !== ""; });
+}
+
 function visibleBoards(boards, hideUnknown) {
   if (!hideUnknown) return boards;
-  return boards.filter(function (b) { return b.board_type !== "unknown"; });
+  return boards.filter(identified);
+}
+
+// Settings come from shell.json, where `omarchy bar set` stores what was typed:
+// a number may arrive as "10", a boolean as "true". NaN must never reach a Timer.
+function intSetting(value, fallback, min, max) {
+  var n = parseInt(String(value), 10);
+  if (!isFinite(n)) n = fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function boolSetting(value, fallback) {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  return fallback;
 }
 
 // The name a board row shows: the model the user bound the board to once the
@@ -147,18 +171,20 @@ function statusTone(board) {
 
 function parseDoctor(raw) {
   var text = String(raw || "").trim();
-  if (!text) return { ready: false, problems: [], checked: false };
+  if (!text) return { ready: false, problems: [], advice: [], checked: false };
 
   try {
     var parsed = JSON.parse(text);
     return {
       ready: parsed.ready === true,
       problems: _objects(parsed.problems),
+      // Optional tooling (arduino-cli, board cores): shown, but setup is still ready.
+      advice: _objects(parsed.advice),
       pendingRelogin: parsed.pending_relogin === true,
       checked: true
     };
   } catch (e) {
-    return { ready: false, problems: [], checked: false };
+    return { ready: false, problems: [], advice: [], checked: false };
   }
 }
 
@@ -323,7 +349,7 @@ function trackArrivals(seen, boards, nowMs, includeUnknown, primed, lastOkMs, gr
     next[key] = nowMs;
     if (!primed || known) return;
     if (!PORT_PATTERN.test(String(board.port || ""))) return;
-    if (!includeUnknown && board.board_type === "unknown") return;
+    if (!includeUnknown && !identified(board)) return;
     arrived.push(board);
   });
   return { seen: next, arrived: arrived };

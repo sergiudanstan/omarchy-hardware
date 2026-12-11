@@ -185,7 +185,9 @@ cannot see the screen; only the user can confirm what it shows.
 
 **Board fingerprint** — `fingerprint_board` identifies boards that USB can't name
 because they sit behind a generic CH340 or CP210x chip. It opens the port at
-115200 baud for 3 seconds, which resets most boards, and matches what they print:
+115200 baud for 3 seconds, which resets most boards, and matches what they print.
+Because it restarts the board, Claude asks you first and calls it with
+`confirm=true`; it is not available from Slack.
 - ESP32 boot ROM banners (ESP32, S2, S3, C3, C6) give the chip, the FQBN and,
   for a classic ESP32, the DevKitC profile;
 - MicroPython and CircuitPython banners give the runtime, board and MCU;
@@ -199,7 +201,7 @@ relaxed check is written to the audit log before the upload starts.
 
 **Board probe** — `board_probe` asks esptool for an ESP32's chip, MAC, flash and
 PSRAM. It resets the board into its ROM bootloader and back, so running firmware
-restarts. This is the way to identify an ESP32-S3, C3 or C6 on native USB, which
+restarts; like `fingerprint_board` it needs your go-ahead (`confirm=true`). This is the way to identify an ESP32-S3, C3 or C6 on native USB, which
 `fingerprint_board` cannot do: those boards do not reset when the port opens, so
 there is no banner to read. The chip names a family, not a carrier pinout.
 

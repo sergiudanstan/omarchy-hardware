@@ -22,6 +22,7 @@ from .ids import (
     RP2_BOOT_FQBNS,
     RP2_BOOT_PIDS,
     RP2_FAMILY_FQBNS,
+    RP2_UNKNOWN_APP,
     RP_VID,
     STLINK_ONBOARD_PIDS,
     STM32_USB_ONLY,
@@ -320,6 +321,10 @@ def enumerate_rp2_devices() -> list[dict]:
         # Neither the vendor nor the absence of a tty establishes a Pico HID.
         # A HID library changes the PID, so the product string names the board.
         rp2 = identify_rp2_app(pid, product)
+        # A HID-only device must name its board: the Raspberry Pi VID also covers
+        # keyboards, hubs and probes, so the family-only answer does not count here.
+        if rp2 is RP2_UNKNOWN_APP:
+            rp2 = None
         info = rp2 or info
         if info.board_type == "unknown" or not _has_hid_interface(usb_dir):
             continue
@@ -425,6 +430,22 @@ def with_labels(boards: list[dict]) -> list[dict]:
                 pass  # Missing/broken profile must not hide a connected board.
         result.append(merged)
     return result
+
+
+def profile_id_of(board: dict) -> str | None:
+    """The pin profile for a board from with_labels(): the user's binding first.
+
+    A native-USB ESP32 without a binding gets none: its chip FQBN
+    (esp32:esp32:esp32s3) fits many carrier boards, so it names no pinout.
+    describe_board, Start with Claude and the plug-in notification all use this.
+    """
+    from . import board_profiles
+
+    if board.get("profile_id"):
+        return board["profile_id"]
+    if board.get("board_type") == ESP_NATIVE_USB:
+        return None
+    return board_profiles.profile_id_for_fqbn(board.get("suggested_fqbn"))
 
 
 def main() -> None:

@@ -6,6 +6,61 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Classic ESP32 boards and Nano clones (behind a CH340/CP210x/FTDI bridge) appear in the bar
+  and are announced once you label the board, probe its chip or bind a profile; before, the
+  default settings hid them for good. Identifying a board that is already plugged in does
+  not announce it.
+- With more than one monitor, only one copy of the widget scans and posts plug-in
+  notifications; each monitor used to scan on its own and announce every board twice.
+- Widget settings typed into `shell.json` as text (`"10"`, `"true"`) work, and a value that
+  is not a number no longer stops the scan timer.
+- Boards that were missing or misnamed: STM32 Nucleo drives labelled `NODE_<part>` (most
+  ST-LINK firmware) or just `NUCLEO`; genuine Arduino Uno, Mega, Leonardo and Micro IDs; the
+  Adafruit Feather ESP32-S3 / TFT / no-PSRAM and QT Py ESP32-S2/S3 (the table named a QT Py
+  S2 "Feather ESP32-S3"); the Feather RP2040. The IDs are checked against a snapshot of the
+  cores' `boards.txt`.
+- A Raspberry Pi Pico running MicroPython or pico-sdk firmware is no longer called a Pico
+  (RP2040) on its PID alone; it is offered all four Pico FQBNs.
+- "Start with Claude" and the plug-in notification use the profile you bound to the board,
+  and no longer give a bare ESP32-S3 the DevKitC pinout.
+- The Feather ESP32-S3 TFT's STEMMA QT, SPI and UART header pins are usable in wiring checks.
+- `sketch_roots` written as `~/…` count when a project folder is checked against them.
+- Firmware backup and restore keep the chip identity and the flash access in one device
+  session (marketplace review). A backup is filed under the MAC that the read itself
+  reported; a restore checks the MAC with the chip held in its ROM bootloader and writes in
+  the same session, so a board swapped in between is never written. A USB device that
+  re-enumerated is refused.
+- ESP32 chips are identified from esptool's own chip name, so ESP8685/ESP8684 packages and
+  variants such as ESP32-S3R8 or ESP32-S2FH4 work with board_probe, backups and uploads.
+- MING stack over TLS on Omarchy: `examples/ming-stack/bootstrap.sh` now writes the key
+  identifiers into the server certificate. OpenSSL 4 stopped adding them by itself, and
+  Python 3.13+ rejects a certificate without an Authority Key Identifier, so every TLS
+  connection from the MCP server failed with `CERTIFICATE_VERIFY_FAILED`. Re-running
+  `bootstrap.sh` on an existing stack re-issues the server certificate with the same key,
+  names and CA, and restarts the services.
+- TLS errors give OpenSSL's reason ("Missing Authority Key Identifier", "IP address
+  mismatch") instead of only `CERTIFICATE_VERIFY_FAILED`, and MING tools suggest re-issuing
+  a certificate that fails the strict checks.
+- `setup.sh` no longer stops when `USER` is unset, and rebuilds the virtualenv after an Arch
+  Python upgrade (3.14 to 3.15) instead of leaving one whose packages no longer import;
+  `doctor.sh` reports that case as "Python was upgraded".
+- Arch's packaged arduino-cli (`/usr/bin/arduino-cli`) is found when `/usr/local/bin` has
+  none. A relative `OMARCHY_HARDWARE_ARDUINO_CLI` no longer stops the whole MCP server at
+  start; the tools that need arduino-cli report it instead.
+- Every Python launcher runs with `-P`, so a `json.py` (or any module name) in a project
+  folder or `$HOME` can no longer replace a module inside the MCP server or the bar helpers.
+
+### Changed
+- `board_probe` and `fingerprint_board` restart the board, so they now need `confirm=true`
+  (Claude asks first) and are no longer reachable from Slack (marketplace review).
+- The widget uses `Commons.Color` (Omarchy's Qt 6.12 QML check).
+- arduino-cli and the board cores are optional, so the panel lists them as advice instead of
+  showing a permanent "setup incomplete" warning that "Run setup" could not clear.
+- `setup.sh` prints the exact `claude mcp add` command that registers the MCP server.
+- CI: the `filelock` CVEs in the CI lock are fixed, Python 3.14 gates merges, and the suite
+  also runs in an Arch Linux container without `USER`, matching Omarchy.
+
 ## [0.2.2] - 2026-11-26
 
 ### Changed
