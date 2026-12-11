@@ -53,7 +53,7 @@
         "type": "boolean",
         "label": "Hide unrecognised serial adapters",
         "defaultValue": true,
-        "description": "Skips generic USB-serial bridges that are not identifiable dev boards."
+        "description": "Hides generic USB-serial bridges (CH340, CP210x, FTDI) until you label the board, probe its chip, or bind a profile to it. Classic ESP32 boards and Nano clones use such a bridge."
       },
       {
         "key": "notifyOnArrival",
@@ -66,7 +66,8 @@
         "key": "notifyUnknownAdapters",
         "type": "boolean",
         "label": "Notify for unrecognised serial adapters",
-        "defaultValue": false
+        "defaultValue": false,
+        "description": "Only while unrecognised adapters are shown (the setting above is off)."
       }
     ]
   }

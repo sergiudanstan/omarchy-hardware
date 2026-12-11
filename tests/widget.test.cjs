@@ -372,3 +372,39 @@ test('every parser survives random input', () => {
     model.flashText(status.targets);
   }
 });
+
+test('a board behind a USB bridge counts once the user identifies it', () => {
+  const cp2102 = {port: '/dev/ttyUSB0', vid: '10c4', pid: 'ea60', serial: '0001', board_type: 'unknown'};
+  assert.equal(model.visibleBoards([cp2102], true).length, 0);
+  for (const extra of [{label: 'greenhouse'}, {chip: 'ESP32'}, {profile_name: 'ESP32-DevKitC'}]) {
+    assert.equal(model.visibleBoards([{...cp2102, ...extra}], true).length, 1, JSON.stringify(extra));
+    assert.equal(model.identified({...cp2102, ...extra}), true);
+  }
+  assert.equal(model.visibleBoards([{...cp2102, label: ''}], true).length, 0);
+});
+
+test('an identified bridge board is announced on a real plug-in', () => {
+  const board = {port: '/dev/ttyUSB0', vid: '10c4', pid: 'ea60', serial: '0001', board_type: 'unknown', label: 'bench'};
+  let state = model.trackArrivals({}, [], 1000, false, true);
+  state = model.trackArrivals(state.seen, [board], 6000, false, true);
+  assert.equal(JSON.stringify(state.arrived.map((b) => b.port)), '["/dev/ttyUSB0"]');
+});
+
+test('labelling a board that is already plugged in does not announce it', () => {
+  const plain = {port: '/dev/ttyUSB0', vid: '1a86', pid: '7523', serial: '', board_type: 'unknown'};
+  let state = model.trackArrivals({}, [plain], 1000, false, false);
+  state = model.trackArrivals(state.seen, [{...plain, label: 'nano'}], 6000, false, true);
+  assert.equal(state.arrived.length, 0);
+});
+
+test('settings typed into shell.json parse safely', () => {
+  assert.equal(model.intSetting('10', 5, 2, 60), 10);
+  assert.equal(model.intSetting('fast', 5, 2, 60), 5);
+  assert.equal(model.intSetting(undefined, 5, 2, 60), 5);
+  assert.equal(model.intSetting(500, 5, 2, 60), 60);
+  assert.equal(model.intSetting(0, 5, 2, 60), 2);
+  assert.equal(model.boolSetting('true', false), true);
+  assert.equal(model.boolSetting('false', true), false);
+  assert.equal(model.boolSetting('yes', true), true);
+  assert.equal(model.boolSetting(false, true), false);
+});
