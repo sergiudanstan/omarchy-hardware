@@ -17,7 +17,8 @@ Work in this order and do not skip ahead:
    with `confirm=true`, then check the `fw` and `selftest` lines with
    `serial_expect`.
 
-If `fingerprint_board` shows the board runs MicroPython, there is nothing to
+If `fingerprint_board` (it resets the board: ask first, then call it with
+`confirm=true`) shows the board runs MicroPython, there is nothing to
 compile. Write files with `mpy_put` (for example `/main.py`), run and test code
 with `mpy_exec`, and list files with `mpy_list`. Each write needs the user's
 go-ahead, just like a flash.

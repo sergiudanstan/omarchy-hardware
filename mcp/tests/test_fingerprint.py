@@ -95,7 +95,7 @@ def pty_board(monkeypatch):
 def test_fingerprint_tool_listens_then_closes(pty_board):
     master, path, board = pty_board
     threading.Timer(0.15, lambda: os.write(master, ESP32_BOOT)).start()
-    result = server.fingerprint_board(path)
+    result = server.fingerprint_board(path, confirm=True)
     assert result["ok"] is True and result["untrusted"] is True
     assert result["identified"] is True
     assert result["suggested_fqbn"] == "esp32:esp32:esp32"

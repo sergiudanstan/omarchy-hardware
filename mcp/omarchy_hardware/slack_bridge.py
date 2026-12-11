@@ -64,9 +64,12 @@ QUEUE_LIMIT = 5
 
 # Beyond the read-only tools, "observe" may open and read ports and compile. These
 # change no firmware, pin, file or message. Opening a port resets many boards.
+# fingerprint_board and board_probe are left out: they exist to reset a board and
+# take confirm=true, which the model in a Slack request would set itself, with no
+# person at the workstation agreeing to it.
 OBSERVE_EXTRA = (
     "serial_open", "serial_read", "serial_expect", "serial_clear", "serial_close",
-    "fingerprint_board", "compile_sketch",
+    "compile_sketch",
 )
 TIERS = ("read", "observe")
 

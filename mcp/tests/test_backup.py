@@ -10,9 +10,21 @@ ESP = {"port": "/dev/ttyUSB0", "vid": "10c4", "pid": "ea60", "serial": "0001", "
        "friendly_name": "Silicon Labs CP210x", "suggested_fqbn": None, "busy": False}
 FAKE_ESPTOOL = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG"
-while [ "$1" = "--port" ] || [ "$1" = "--baud" ]; do shift; shift; done
+while :; do
+  case "$1" in
+    --port|--baud|--before|--after) shift; shift;;
+    --no-stub) shift;;
+    *) break;;
+  esac
+done
+# esptool v5 prints this on connecting, before every command.
+echo "Connected to ESP32 on /dev/ttyUSB0:"
+echo "Chip type:          ESP32-D0WD-V3 (revision v3.1)"
+mac=$FAKE_MAC
+[ "$1" = read-flash ] && mac=${READ_MAC:-$FAKE_MAC}
+echo "MAC:                $mac"
 case "$1" in
-  read-mac) echo "Chip type:          ESP32-D0WD-V3 (revision v3.1)"; echo "MAC:                ${FAKE_MAC}";;
+  read-mac) ;;
   read-flash) head -c 4096 /dev/zero | tr '\\0' 'F' > "$5"; echo "Read 4096 bytes";;
   write-flash) cp "$3" "$FAKE_FLASHED"; echo "Hash of data verified.";;
   *) exit 2;;
@@ -187,3 +199,42 @@ def test_restore_budget_is_only_charged_for_a_real_write(esp, monkeypatch):
     assert server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)["ok"] is True
     events = [json.loads(line)["event"] for line in audit.log_path().read_text().splitlines()]
     assert events.count("firmware_restore_started") == 1, "refused restores leave no 'started' record"
+
+
+def test_backup_is_filed_under_the_chip_the_read_itself_reported(esp, monkeypatch):
+    # The pre-check saw one chip, but a different chip answered the read: a board
+    # was swapped in between. The image must not be filed under either MAC.
+    monkeypatch.setenv("READ_MAC", "24:0a:c4:00:00:99")
+    result = server.firmware_backup("/dev/ttyUSB0")
+    assert result["error"]["code"] == errors.BOARD_MISMATCH
+    assert not list(backup.backups_root().glob("*/*.bin"))
+    assert not list(backup.backups_root().glob(".reading-*"))
+
+
+def test_backup_discards_an_image_when_the_usb_device_reenumerated(esp, monkeypatch):
+    instances = iter([("1-2", "1", "7"), ("1-2", "1", "8")])
+    monkeypatch.setattr(backup, "usb_instance", lambda port: next(instances))
+    assert server.firmware_backup("/dev/ttyUSB0")["error"]["code"] == errors.BOARD_MISMATCH
+    assert not list(backup.backups_root().glob("*/*.bin"))
+
+
+def test_restore_identifies_and_writes_in_one_bootloader_session(esp, monkeypatch):
+    made = server.firmware_backup("/dev/ttyUSB0")
+    (esp / "calls.log").write_text("")
+    assert server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)["ok"] is True
+    identify, write = (esp / "calls.log").read_text().splitlines()
+    # The check leaves the chip in its ROM bootloader; the write continues without a reset,
+    # so a board plugged in between (running its firmware) cannot be reached.
+    assert "--no-stub --after no-reset read-mac" in identify and "--baud 115200" in identify
+    assert "--before no-reset write-flash 0x0 " in write
+
+
+def test_restore_refuses_when_the_usb_device_reenumerated_before_the_write(esp, monkeypatch):
+    made = server.firmware_backup("/dev/ttyUSB0")
+    instances = iter([("1-2", "1", "7"), ("1-2", "1", "9")])
+    monkeypatch.setattr(backup, "usb_instance", lambda port: next(instances))
+    result = server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)
+    assert result["error"]["code"] == errors.BOARD_MISMATCH
+    assert not (esp / "flashed.bin").exists()
+    events = [json.loads(line)["event"] for line in audit.log_path().read_text().splitlines()]
+    assert "firmware_restore_started" not in events, "refused before the budget and the audit record"
