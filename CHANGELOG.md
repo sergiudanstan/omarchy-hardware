@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Classic ESP32 boards and Nano clones (behind a CH340/CP210x/FTDI bridge) appear in the bar
+  and are announced once you label the board, probe its chip or bind a profile; before, the
+  default settings hid them for good. Identifying a board that is already plugged in does
+  not announce it.
+- With more than one monitor, only one copy of the widget scans and posts plug-in
+  notifications; each monitor used to scan on its own and announce every board twice.
+- Widget settings typed into `shell.json` as text (`"10"`, `"true"`) work, and a value that
+  is not a number no longer stops the scan timer.
 - Boards that were missing or misnamed: STM32 Nucleo drives labelled `NODE_<part>` (most
   ST-LINK firmware) or just `NUCLEO`; genuine Arduino Uno, Mega, Leonardo and Micro IDs; the
   Adafruit Feather ESP32-S3 / TFT / no-PSRAM and QT Py ESP32-S2/S3 (the table named a QT Py

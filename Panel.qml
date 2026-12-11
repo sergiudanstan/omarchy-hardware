@@ -25,12 +25,12 @@ Panel {
 
   readonly property string pluginDir: pluginDirFromUrl(Qt.resolvedUrl("."))
 
-  readonly property int scanIntervalSec: Math.max(2, Math.min(60, setting("scanIntervalSec", 5)))
-  readonly property bool showWhenNoBoards: setting("showWhenNoBoards", false) === true
-  readonly property bool showSupportedBoards: setting("showSupportedBoards", true) === true
-  readonly property bool hideUnknownSerial: setting("hideUnknownSerial", true) === true
-  readonly property bool notifyOnArrival: setting("notifyOnArrival", true) === true
-  readonly property bool notifyUnknownAdapters: setting("notifyUnknownAdapters", false) === true
+  readonly property int scanIntervalSec: Model.intSetting(setting("scanIntervalSec", 5), 5, 2, 60)
+  readonly property bool showWhenNoBoards: Model.boolSetting(setting("showWhenNoBoards", false), false)
+  readonly property bool showSupportedBoards: Model.boolSetting(setting("showSupportedBoards", true), true)
+  readonly property bool hideUnknownSerial: Model.boolSetting(setting("hideUnknownSerial", true), true)
+  readonly property bool notifyOnArrival: Model.boolSetting(setting("notifyOnArrival", true), true)
+  readonly property bool notifyUnknownAdapters: Model.boolSetting(setting("notifyUnknownAdapters", false), false)
 
   // boardKey -> last time seen; see Model.trackArrivals.
   property var seenBoards: ({})
@@ -93,19 +93,61 @@ Panel {
   // opening the panel or an explicit refresh checks it at once.
   readonly property int doctorIntervalMs: 60000
 
+  // The bar has one copy of this widget per monitor. The oldest live copy
+  // scans and checks setup, and hands the results to the others, so a second
+  // monitor does not double the polling or the plug-in notifications.
+  function peers() {
+    return bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+  }
+
+  function isLeader() {
+    var list = peers()
+    return list.length === 0 || list[0] === root
+  }
+
+  function share(method, value) {
+    var list = peers()
+    if (list.length === 0) list = [root]
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && typeof list[i][method] === "function") list[i][method](value)
+    }
+  }
+
+  function applyScan(scan) {
+    root.scan = scan
+    root.trackArrivals()
+  }
+
+  function applyDoctor(doctor) {
+    root.doctor = doctor
+  }
+
   function refresh() {
+    if (!isLeader()) {
+      // Timers on followers do nothing; an explicit refresh goes to the leader.
+      return
+    }
     if (!scanProc.running) scanProc.running = true
     if (Date.now() - root.lastDoctorMs >= root.doctorIntervalMs) refreshDoctor()
   }
 
   function refreshDoctor() {
+    // A follower asks the leader, which shares the answer with every copy.
+    if (!isLeader()) {
+      var list = peers()
+      if (list.length > 0 && typeof list[0].refreshDoctor === "function") list[0].refreshDoctor()
+      return
+    }
     if (doctorProc.running) return
     root.lastDoctorMs = Date.now()
     doctorProc.running = true
   }
 
   function refreshAll() {
-    refresh()
+    var list = peers()
+    var leader = list.length > 0 ? list[0] : root
+    if (leader !== root && typeof leader.refresh === "function") leader.refresh()
+    else refresh()
     refreshDoctor()
     refreshStatus()
   }
@@ -133,16 +175,21 @@ Panel {
   function trackArrivals() {
     if (!root.scan.ok) return
     var now = Date.now()
-    // The filtered list: a board the panel hides is not announced either.
-    var result = Model.trackArrivals(root.seenBoards, root.boards, now,
+    // Every board is tracked, hidden or not, so a board that becomes identified
+    // (labelled, probed) while plugged in is not taken for a new arrival. Every
+    // copy tracks, so whichever leads next already knows what is plugged in.
+    var result = Model.trackArrivals(root.seenBoards, root.scan.boards || [], now,
                                      root.notifyUnknownAdapters, root.arrivalsPrimed, root.lastScanOkMs,
                                      Model.arrivalGraceMs(root.scanIntervalSec * 1000))
     root.seenBoards = result.seen
     root.arrivalsPrimed = true
     root.lastScanOkMs = now
-    if (!root.notifyOnArrival || !bar) return
-    // The helper waits on the notification's buttons, so it runs detached.
-    result.arrived.forEach(function (board) {
+    if (!root.notifyOnArrival || !bar || !isLeader()) return
+    // A board the panel hides is not announced either. The helper waits on the
+    // notification's buttons, so it runs detached.
+    result.arrived.filter(function (board) {
+      return !root.hideUnknownSerial || Model.identified(board)
+    }).forEach(function (board) {
       bar.run(quotedPath(root.pluginDir + "/bin/board-arrived.sh") + " " + quotedPath(board.port))
     })
   }
@@ -174,10 +221,7 @@ Panel {
     command: [root.pluginDir + "/bin/scan-boards.sh"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: {
-        root.scan = Model.parseScan(text)
-        root.trackArrivals()
-      }
+      onStreamFinished: root.share("applyScan", Model.parseScan(text))
     }
   }
 
@@ -195,7 +239,7 @@ Panel {
     command: [root.pluginDir + "/bin/doctor.sh"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.doctor = Model.parseDoctor(text)
+      onStreamFinished: root.share("applyDoctor", Model.parseDoctor(text))
     }
   }
 
