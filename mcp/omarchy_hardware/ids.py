@@ -23,11 +23,20 @@ ESP_CHIP_FQBNS = {
 BOARDS: dict[tuple[str, str], BoardInfo] = {
     ("2341", "0043"): BoardInfo("arduino_uno", "Arduino Uno", "arduino:avr:uno", 9600),
     ("2341", "0001"): BoardInfo("arduino_uno", "Arduino Uno", "arduino:avr:uno", 9600),
-    ("2a03", "0043"): BoardInfo("arduino_uno", "Arduino Uno (clone)", "arduino:avr:uno", 9600),
+    ("2a03", "0043"): BoardInfo("arduino_uno", "Arduino Uno (arduino.org)", "arduino:avr:uno", 9600),
+    ("2341", "0243"): BoardInfo("arduino_uno", "Arduino Uno", "arduino:avr:uno", 9600),
+    ("2341", "006a"): BoardInfo("arduino_uno", "Arduino Uno", "arduino:avr:uno", 9600),
     ("2341", "0010"): BoardInfo("arduino_mega", "Arduino Mega 2560", "arduino:avr:mega", 9600),
     ("2341", "0042"): BoardInfo("arduino_mega", "Arduino Mega 2560 R3", "arduino:avr:mega", 9600),
+    ("2341", "0242"): BoardInfo("arduino_mega", "Arduino Mega 2560 R3", "arduino:avr:mega", 9600),
+    ("2341", "0210"): BoardInfo("arduino_mega", "Arduino Mega 2560", "arduino:avr:mega", 9600),
+    ("2a03", "0010"): BoardInfo("arduino_mega", "Arduino Mega 2560 (arduino.org)", "arduino:avr:mega", 9600),
+    ("2a03", "0042"): BoardInfo("arduino_mega", "Arduino Mega 2560 R3 (arduino.org)", "arduino:avr:mega", 9600),
     ("2341", "8036"): BoardInfo("arduino_leonardo", "Arduino Leonardo", "arduino:avr:leonardo", 9600),
     ("2341", "8037"): BoardInfo("arduino_micro", "Arduino Micro", "arduino:avr:micro", 9600),
+    ("2341", "8237"): BoardInfo("arduino_micro", "Arduino Micro", "arduino:avr:micro", 9600),
+    ("2a03", "8036"): BoardInfo("arduino_leonardo", "Arduino Leonardo (arduino.org)", "arduino:avr:leonardo", 9600),
+    ("2a03", "8037"): BoardInfo("arduino_micro", "Arduino Micro (arduino.org)", "arduino:avr:micro", 9600),
     ("2341", "0058"): BoardInfo("arduino_nano_every", "Arduino Nano Every", "arduino:megaavr:nona4809", 9600),
     ("2341", "8057"): BoardInfo("arduino_nano_33_iot", "Arduino Nano 33 IoT", "arduino:samd:nano_33_iot", 9600),
     ("2341", "805a"): BoardInfo("arduino_nano_33_ble", "Arduino Nano 33 BLE", "arduino:mbed_nano:nano33ble", 9600),
@@ -62,7 +71,7 @@ BOARDS: dict[tuple[str, str], BoardInfo] = {
     ("239a", "8022"): BoardInfo(
         "adafruit_feather_m4", "Adafruit Feather M4 Express", "adafruit:samd:adafruit_feather_m4", 115200
     ),
-    ("239a", "80f3"): BoardInfo(
+    ("239a", "80f1"): BoardInfo(
         "adafruit_feather_rp2040", "Adafruit Feather RP2040", "rp2040:rp2040:adafruit_feather", 115200
     ),
     ("239a", "80f7"): BoardInfo("adafruit_qtpy_rp2040", "Adafruit QT Py RP2040", "rp2040:rp2040:adafruit_qtpy", 115200),
@@ -76,11 +85,28 @@ BOARDS: dict[tuple[str, str], BoardInfo] = {
         "adafruit:samd:adafruit_circuitplayground_m0",
         115200,
     ),
+    # From the esp32 core's boards.txt (vid.0/pid.0 of each Adafruit ESP32 board).
     ("239a", "8111"): BoardInfo(
+        "adafruit_qtpy_esp32s2", "Adafruit QT Py ESP32-S2", "esp32:esp32:adafruit_qtpy_esp32s2", 115200
+    ),
+    ("239a", "811b"): BoardInfo(
         "adafruit_feather_esp32s3", "Adafruit Feather ESP32-S3", "esp32:esp32:adafruit_feather_esp32s3", 115200
     ),
-    ("239a", "8115"): BoardInfo(
-        "adafruit_qtpy_esp32s3", "Adafruit QT Py ESP32-S3", "esp32:esp32:adafruit_qtpy_esp32s3", 115200
+    ("239a", "8113"): BoardInfo(
+        "adafruit_feather_esp32s3_nopsram", "Adafruit Feather ESP32-S3 (no PSRAM)",
+        "esp32:esp32:adafruit_feather_esp32s3_nopsram", 115200
+    ),
+    ("239a", "811d"): BoardInfo(
+        "adafruit_feather_esp32s3_tft", "Adafruit Feather ESP32-S3 TFT",
+        "esp32:esp32:adafruit_feather_esp32s3_tft", 115200
+    ),
+    ("239a", "8119"): BoardInfo(
+        "adafruit_qtpy_esp32s3_nopsram", "Adafruit QT Py ESP32-S3",
+        "esp32:esp32:adafruit_qtpy_esp32s3_nopsram", 115200
+    ),
+    ("239a", "8143"): BoardInfo(
+        "adafruit_qtpy_esp32s3_n4r2", "Adafruit QT Py ESP32-S3 (4 MB flash, 2 MB PSRAM)",
+        "esp32:esp32:adafruit_qtpy_esp32s3_n4r2", 115200
     ),
     ("2886", "802f"): BoardInfo("seeed_xiao", "Seeed XIAO SAMD21", "Seeeduino:samd:seeed_XIAO_m0", 115200),
     ("2886", "8030"): BoardInfo("seeed_xiao_rp2040", "Seeed XIAO RP2040", "rp2040:rp2040:seeed_xiao_rp2040", 115200),
@@ -95,6 +121,7 @@ BOARDS: dict[tuple[str, str], BoardInfo] = {
     ),
     ("0483", "374b"): BoardInfo("unknown", "STM32 ST-LINK V2-1 (board not identified)", None, 115200),
     ("0483", "374e"): BoardInfo("unknown", "STM32 ST-LINK V3 (board not identified)", None, 115200),
+    ("0483", "374f"): BoardInfo("unknown", "STM32 ST-LINK V3 (board not identified)", None, 115200),
     ("0483", "3752"): BoardInfo("unknown", "STM32 ST-LINK V2-1 (board not identified)", None, 115200),
     ("0483", "3753"): BoardInfo("unknown", "STM32 ST-LINK V3 (board not identified)", None, 115200),
     ("0483", "3754"): BoardInfo("unknown", "STM32 ST-LINK V3 (board not identified)", None, 115200),
@@ -142,24 +169,43 @@ RP2_APP_BOARDS: dict[str, BoardInfo] = {
 }
 RP2_APP_PRODUCTS = {"pico": "rpipico", "pico w": "rpipicow", "pico 2": "rpipico2", "pico 2w": "rpipico2w",
                     "pico 2 w": "rpipico2w"}
-# Plain PIDs with no HID bits set. 0005 is MicroPython, 000b the Pico HID/CDC
-# composite (000a ^ Keyboard). 0009 is left out: it is both pico-sdk's RP2350
-# CDC PID and an arduino-pico Pico with Keyboard + Mouse (000a ^ 3).
-RP2_APP_PIDS = {"0005": "rpipico", "000a": "rpipico", "000b": "rpipico", "f00a": "rpipicow",
-                "000f": "rpipico2", "f00f": "rpipico2w"}
+# Each board's base PID in arduino-pico's boards.txt; the HID bits change only the
+# low three bits of it.
+RP2_APP_BASE_PIDS = {"rpipico": 0x000A, "rpipicow": 0xF00A, "rpipico2": 0x000F, "rpipico2w": 0xF00F}
+# Something running on a Raspberry Pi chip that does not say which board it is:
+# MicroPython (0005, the same on RP2040 and RP2350), pico-sdk firmware (0009, 000a
+# with its own product string), or a board this table does not know. The family
+# is not guessed either.
+RP2_UNKNOWN_APP = BoardInfo("rp2", "Raspberry Pi RP2040/RP2350 board", None, 115200)
+# PIDs on the Raspberry Pi VID that are something else unless the product string
+# names a Pico: the RP2040 BOOTSEL ROM, and the Debug Probe (000c, which is also a
+# Pico 2 with Keyboard and Mouse, 000f ^ 3).
+RP2_NOT_APP_PIDS = frozenset({"0003", "000c"})
 # Both chips' FQBN choices: USB cannot always tell a board from its wireless twin.
 RP2_FAMILY_FQBNS = {
     "rp2040": ("rp2040:rp2040:rpipico", "rp2040:rp2040:rpipicow"),
     "rp2350": ("rp2040:rp2040:rpipico2", "rp2040:rp2040:rpipico2w"),
 }
+RP2_FAMILY_FQBNS["rp2"] = RP2_FAMILY_FQBNS["rp2040"] + RP2_FAMILY_FQBNS["rp2350"]
 
 
 def identify_rp2_app(pid: str, product: str | None) -> BoardInfo | None:
-    """Name a running Raspberry Pi RP2040/RP2350 board (not BOOTSEL), or None."""
-    # With HID bits set, the PID alone fits both a Pico and a Pico 2 (every value in
-    # 0008-000e is one of 000a or 000f with some bits flipped), so it is not guessed.
-    key = RP2_APP_PRODUCTS.get((product or "").strip().lower()) or RP2_APP_PIDS.get(pid.lower())
-    return RP2_APP_BOARDS[key] if key else None
+    """Name a running Raspberry Pi RP2040/RP2350 board (not BOOTSEL), or None for other devices.
+
+    A specific board only when arduino-pico's product string names it and the PID
+    fits that board (its base PID with HID bits flipped): with HID libraries every
+    PID in 0008-000f fits both a Pico and a Pico 2, and MicroPython uses 0005 on
+    both chips, so the PID alone names neither the board nor the chip.
+    """
+    pid = pid.lower()
+    key = RP2_APP_PRODUCTS.get((product or "").strip().lower())
+    try:
+        fits = key is not None and int(pid, 16) ^ RP2_APP_BASE_PIDS[key] <= 0x7
+    except ValueError:
+        fits = False
+    if fits:
+        return RP2_APP_BOARDS[key]
+    return None if pid in RP2_NOT_APP_PIDS else RP2_UNKNOWN_APP
 
 
 # STMicroelectronics devices that expose no serial port, so the tty scan never
@@ -172,8 +218,9 @@ STM32_USB_ONLY: dict[str, str] = {
 }
 
 # ST-LINK V2-1/V3 PIDs built into Nucleo boards. The USB ID only names the probe;
-# the board shows up in the volume label of the probe's drive ("NOD_F411RE").
-STLINK_ONBOARD_PIDS = frozenset({"374b", "3752", "374e", "3753", "3754"})
+# the board shows up in the volume label of the probe's drive ("NODE_F411RE", or
+# "NOD_F411RE" on some firmware). Older ST-LINK firmware labels it just "NUCLEO".
+STLINK_ONBOARD_PIDS = frozenset({"374b", "3752", "374e", "374f", "3753", "3754"})
 NUCLEO_LABEL_PREFIX = "NOD_"
 
 # Part numbers physically on the label, to (stm32duino board id, pnum). Unlisted
@@ -228,7 +275,15 @@ def identify_nucleo(label: str | None) -> BoardInfo | None:
         if upper.startswith(prefix):
             part = upper[len(prefix) :].strip()
             return _nucleo_info(part) if part else None
+    if upper.strip() == "NUCLEO":
+        return NUCLEO_PART_UNKNOWN
     return None
+
+
+# A Nucleo whose ST-LINK firmware predates per-part drive labels.
+NUCLEO_PART_UNKNOWN = BoardInfo(
+    "unknown", "STM32 Nucleo (update the ST-LINK firmware to name the part)", None, 115200
+)
 
 
 def nucleo_boards() -> list[BoardInfo]:
