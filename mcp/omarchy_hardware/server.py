@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -72,6 +73,8 @@ DESTRUCTIVE = ToolAnnotations(destructive_hint=True)
 ADDITIVE = ToolAnnotations(read_only_hint=False, destructive_hint=False)
 # Restarts the board: the running firmware loses whatever it held in memory.
 RESETS_BOARD = ToolAnnotations(read_only_hint=False, destructive_hint=True)
+# How long upload_sketch keeps trying to reopen the caller's serial session.
+SESSION_RESTORE_SECONDS = 4.0
 sessions = SessionManager()
 fingerprints = fingerprint.Cache()
 bridges = bridge.Registry()
@@ -1227,6 +1230,14 @@ def upload_sketch(
     else:
         raise ToolError(errors.PORT_NOT_FOUND, f"{resolved} is not a connected development board.")
 
+    if not os.path.isdir(resolved):
+        # A monitor or another tool holding the tty would fight the uploader for
+        # it. This server's own session is fine: it is closed and reopened below.
+        others = [pid for pid in target.get("holder_pids") or () if pid != os.getpid()]
+        if others and boards.still_holding(resolved, others):
+            raise ToolError(errors.PORT_BUSY, f"{resolved} is held open by another process.",
+                            "Close the serial monitor or program that has the port open, then upload again.")
+
     if vouched is not None:
         # The identity check was relaxed on the strength of a device-printed banner;
         # the log should say so before anything is written to the board.
@@ -1301,10 +1312,19 @@ def upload_sketch(
         caught = exc
     finally:
         if released and baud is not None:
-            try:
-                restored = sessions.open(resolved, baud, write_timeout_ms=config.write_timeout_ms)
-            except ToolError as exc:
-                restore_error = exc
+            # A native-USB board re-enumerates after flashing; its tty takes a moment
+            # to come back. Retry briefly so its first boot lines are not lost.
+            deadline = time.monotonic() + SESSION_RESTORE_SECONDS
+            while True:
+                try:
+                    restored = sessions.open(resolved, baud, write_timeout_ms=config.write_timeout_ms)
+                    restore_error = None
+                    break
+                except ToolError as exc:
+                    restore_error = exc
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.15)
 
     session_fields: dict[str, Any] = {}
     if released and baud is not None:

@@ -157,3 +157,26 @@ def test_tests_never_write_the_real_audit_log():
     from conftest import REAL_STATE_DIR
 
     assert not audit.log_path().is_relative_to(REAL_STATE_DIR)
+
+
+def test_a_damaged_byte_does_not_block_audited_tools():
+    path = audit.log_path()
+    audit.record("first")
+    with path.open("ab") as handle:
+        handle.write(b"\xff\xfe not utf-8\n")
+    audit._chain.reset()
+    audit.record("second")  # no UnicodeDecodeError
+    report = audit.verify()
+    assert report["ok"] is False and report["broken_at_line"] == 2
+
+
+def test_a_cut_off_last_line_does_not_swallow_the_next_record():
+    path = audit.log_path()
+    audit.record("first")
+    with path.open("ab") as handle:
+        handle.write(b'{"at": 1, "event": "half')
+    audit._chain.reset()
+    audit.record("second")
+    lines = path.read_bytes().splitlines()
+    assert lines[-1].startswith(b'{"at"') and b'"second"' in lines[-1]
+    assert b'"second"' not in lines[-2]

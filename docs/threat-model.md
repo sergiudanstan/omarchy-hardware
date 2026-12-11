@@ -172,7 +172,9 @@ well. All of it is enforced in `policy.py`.
   127.0.0.1 and localhost. Another local user can connect to those ports too; the services'
   own authentication is what stops them.
 - **Supply chain of dependencies.** `mcp`, `pyserial` and `asyncua` (with its dependencies) are pinned with hashes and audited by
-  `pip-audit` and Dependabot, but their upstream integrity is ultimately trusted.
+  `pip-audit` on every pull request, every day (`audit.yml`) and before every release, but their upstream integrity is
+  ultimately trusted. Dependabot cannot update the hash-pinned `.lock` files; a flagged pin is bumped by hand with the
+  `uv pip compile` command recorded at the top of each lock.
 - **QML is not statically linted in CI.** `qmllint` needs Qt plus Quickshell's type
   registrations, which are not available on a hosted runner. `BoardsModel.js` is syntax-checked;
   `Panel.qml` is reviewed by hand.
@@ -366,7 +368,7 @@ The session opened this way is the user's ordinary interactive Claude session,
 running with their own `PATH`. It has no permission the user's other sessions
 lack, and every flash still needs `confirm=true`.
 
-- 1148 automated tests, no hardware required, including adversarial path-escape cases
+- 1159 automated tests, no hardware required, including adversarial path-escape cases
   (`../../dev/sda`, symlink redirection, unlisted hosts, out-of-range pins),
   upload-token forgery (wrong sketch, wrong board, tampered signature, extended expiry),
   and MING injection and transport cases (Flux and line-protocol injection, widened

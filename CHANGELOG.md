@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A failed `compile_sketch` shows the compiler's errors; it used to show the end of
+  arduino-cli's JSON, which is build properties.
+- `upload_sketch` refuses a port another program holds open, and after a flash it waits a
+  few seconds for a native-USB board to come back before reopening its serial session.
+- A damaged audit log no longer blocks every tool with a decoding error, and a record cut
+  off mid-line can no longer swallow the next one.
+- Weintek OPC UA: `~/…` certificate paths and a PEM key named `client.key` work.
+- The Slack bridge notices a connection that died silently (after suspend) and reconnects,
+  and logs why a request failed.
 - Classic ESP32 boards and Nano clones (behind a CH340/CP210x/FTDI bridge) appear in the bar
   and are announced once you label the board, probe its chip or bind a profile; before, the
   default settings hid them for good. Identifying a board that is already plugged in does
@@ -52,6 +61,9 @@ All notable changes to this project are documented here. The format follows
   folder or `$HOME` can no longer replace a module inside the MCP server or the bar helpers.
 
 ### Changed
+- A misspelt key in `config.toml` is an error that names it, instead of being ignored (which
+  let a restricting setting fall back to its default).
+- The lock files are audited daily and before every release.
 - `board_probe` and `fingerprint_board` restart the board, so they now need `confirm=true`
   (Claude asks first) and are no longer reachable from Slack (marketplace review).
 - The widget uses `Commons.Color` (Omarchy's Qt 6.12 QML check).
