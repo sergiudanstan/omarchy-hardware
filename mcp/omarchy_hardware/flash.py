@@ -32,10 +32,27 @@ from .errors import ToolError
 
 TOKEN_TTL_SECONDS = 300
 _SECRET = secrets.token_bytes(32)
-ARDUINO_CLI = os.environ.get("OMARCHY_HARDWARE_ARDUINO_CLI", "/usr/local/bin/arduino-cli")
+# A pinned release in /usr/local/bin first, then Arch's packaged arduino-cli.
+DEFAULT_ARDUINO_CLIS = ("/usr/local/bin/arduino-cli", "/usr/bin/arduino-cli")
 
-if not os.path.isabs(ARDUINO_CLI):
-    raise RuntimeError("OMARCHY_HARDWARE_ARDUINO_CLI must be an absolute path")
+
+def arduino_cli_path(environ: Any = os.environ) -> str:
+    """The arduino-cli to execute: OMARCHY_HARDWARE_ARDUINO_CLI as given, else the first default present.
+
+    bin/setup.sh and bin/doctor.sh resolve it the same way. A relative override is
+    not resolved here; _arduino_cli refuses it with CONFIG_ERROR when it is used,
+    so a typo in the environment does not stop the whole server at import.
+    """
+    configured = environ.get("OMARCHY_HARDWARE_ARDUINO_CLI") or ""
+    if configured:
+        return configured
+    for candidate in DEFAULT_ARDUINO_CLIS:
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return DEFAULT_ARDUINO_CLIS[0]
+
+
+ARDUINO_CLI = arduino_cli_path()
 
 # vendor:architecture:board, optionally followed by menu options
 # (arduino:avr:nano:cpu=atmega328old). Validated before it reaches argv: relying
@@ -81,6 +98,9 @@ def run_group(
 
 
 def _arduino_cli(args: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
+    if not os.path.isabs(ARDUINO_CLI):
+        raise ToolError(errors.CONFIG_ERROR, "OMARCHY_HARDWARE_ARDUINO_CLI must be an absolute path.",
+                        "Set it to the absolute path of arduino-cli, or unset it to use /usr/local/bin or /usr/bin.")
     try:
         # Every element of `args` is either a literal verb or a value already
         # validated upstream (the port by policy.resolve_port, the sketch dir by
@@ -90,7 +110,7 @@ def _arduino_cli(args: list[str], timeout: int = 300) -> subprocess.CompletedPro
         raise ToolError(
             errors.TOOL_MISSING,
             f"arduino-cli was not found at {ARDUINO_CLI}.",
-            "Install a trusted, pinned arduino-cli release there, or set "
+            "Install it (sudo pacman -S arduino-cli, or a pinned release in /usr/local/bin), or set "
             "OMARCHY_HARDWARE_ARDUINO_CLI to its absolute path. setup.sh does not install it.",
         ) from exc
     except subprocess.TimeoutExpired as exc:

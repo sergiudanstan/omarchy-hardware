@@ -147,18 +147,20 @@ function statusTone(board) {
 
 function parseDoctor(raw) {
   var text = String(raw || "").trim();
-  if (!text) return { ready: false, problems: [], checked: false };
+  if (!text) return { ready: false, problems: [], advice: [], checked: false };
 
   try {
     var parsed = JSON.parse(text);
     return {
       ready: parsed.ready === true,
       problems: _objects(parsed.problems),
+      // Optional tooling (arduino-cli, board cores): shown, but setup is still ready.
+      advice: _objects(parsed.advice),
       pendingRelogin: parsed.pending_relogin === true,
       checked: true
     };
   } catch (e) {
-    return { ready: false, problems: [], checked: false };
+    return { ready: false, problems: [], advice: [], checked: false };
   }
 }
 

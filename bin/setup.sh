@@ -30,6 +30,9 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-hardware/venv"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-hardware"
 CONFIG="$CONFIG_DIR/config.toml"
+# USER is unset in some bare environments (a systemd unit, `env -i`); set -u
+# would then stop the script at the group check.
+ME="${USER:-$(id -un)}"
 PAUSE=false
 DRY_RUN=false
 for arg in "$@"; do
@@ -110,19 +113,19 @@ done
 step "Serial device access"
 if [[ -z $serial_group ]]; then
   echo "    no uucp or dialout group on this system; skipping"
-elif id -nG "$USER" | tr ' ' '\n' | grep -qx "$serial_group"; then
+elif id -nG "$ME" | tr ' ' '\n' | grep -qx "$serial_group"; then
   skip "you are in the '$serial_group' group"
   if ! id -nG | tr ' ' '\n' | grep -qx "$serial_group"; then
     echo "    NOTE: this login session predates the change — log out and back in."
   fi
 else
-  echo "    Adding $USER to '$serial_group'. This needs sudo:"
-  echo "      sudo usermod -aG $serial_group $USER"
+  echo "    Adding $ME to '$serial_group'. This needs sudo:"
+  echo "      sudo usermod -aG $serial_group $ME"
   if ! $DRY_RUN && [[ ! -x $SUDO ]]; then
-    echo "    sudo is required to add $USER to '$serial_group'." >&2
+    echo "    sudo is required to add $ME to '$serial_group'." >&2
     exit 1
   fi
-  run "$SUDO" "$USERMOD" -aG "$serial_group" "$USER"
+  run "$SUDO" "$USERMOD" -aG "$serial_group" "$ME"
   if ! $DRY_RUN; then
     echo "    Done. You must log out and back in for this to take effect."
   fi
@@ -131,7 +134,18 @@ fi
 # --- 2. python environment ---------------------------------------------------
 
 step "Python environment"
-if [[ ! -x $VENV/bin/python ]]; then
+# A venv belongs to one Python minor version. After Arch moves python3 to a new
+# minor (3.14 -> 3.15), the venv's site-packages is no longer on the path and
+# every import fails, so it is rebuilt rather than patched.
+host_minor="$("$PYTHON3" -I -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+venv_minor=""
+if [[ -f $VENV/pyvenv.cfg ]]; then
+  venv_minor="$(sed -n 's/^version[_info]* *= *\([0-9]*\.[0-9]*\).*/\1/p' "$VENV/pyvenv.cfg" | head -n1)"
+fi
+if [[ -n $venv_minor && $venv_minor != "$host_minor" ]]; then
+  echo "    The virtualenv was built for Python $venv_minor; this system has $host_minor. Rebuilding it."
+  run "$PYTHON3" -m venv --clear "$VENV"
+elif [[ ! -x $VENV/bin/python ]]; then
   echo "    Creating virtualenv at $VENV"
   run "$PYTHON3" -m venv "$VENV"
 else
@@ -145,7 +159,7 @@ LOCK="$PLUGIN_DIR/mcp/requirements.lock"
 LOCK_STAMP="$VENV/.omarchy-hardware-lock.sha256"
 lock_hash="$(sha256sum "$LOCK" | cut -d' ' -f1)"
 if [[ -x $VENV/bin/python ]] && [[ -f $LOCK_STAMP && $(<"$LOCK_STAMP") == "$lock_hash" ]] &&
-  "$VENV/bin/python" -c "import mcp, serial, asyncua" >/dev/null 2>&1; then
+  "$VENV/bin/python" -I -c "import mcp, serial, asyncua" >/dev/null 2>&1; then
   skip "mcp, pyserial and asyncua installed from the current lock"
 elif $DRY_RUN; then
   echo "    dry-run: $VENV/bin/pip install --require-hashes -r $PLUGIN_DIR/mcp/requirements.lock"
@@ -172,16 +186,25 @@ step "arduino-cli"
 # Check the exact path the MCP server executes (flash.py), not whatever
 # arduino-cli happens to be on PATH, so setup never reports a tool the server
 # cannot use.
-ARDUINO_BIN="${OMARCHY_HARDWARE_ARDUINO_CLI:-/usr/local/bin/arduino-cli}"
+# The same order as flash.arduino_cli_path(): an override is used as given,
+# otherwise /usr/local/bin (a pinned release) and then /usr/bin (Arch's package).
+if [[ -n ${OMARCHY_HARDWARE_ARDUINO_CLI:-} ]]; then
+  ARDUINO_BIN="$OMARCHY_HARDWARE_ARDUINO_CLI"
+elif [[ ! -x /usr/local/bin/arduino-cli && -x /usr/bin/arduino-cli ]]; then
+  ARDUINO_BIN="/usr/bin/arduino-cli"
+else
+  ARDUINO_BIN="/usr/local/bin/arduino-cli"
+fi
 if [[ $ARDUINO_BIN != /* ]]; then
   echo "    OMARCHY_HARDWARE_ARDUINO_CLI must be an absolute path (got: $ARDUINO_BIN)" >&2
   exit 1
 elif [[ -x $ARDUINO_BIN ]]; then
   skip "arduino-cli is installed at $ARDUINO_BIN"
 else
-  echo "    arduino-cli was not found at $ARDUINO_BIN. Install a trusted, pinned release"
-  echo "    there, or set OMARCHY_HARDWARE_ARDUINO_CLI to its absolute path, to enable"
-  echo "    compiling and flashing; serial and GPIO work without it."
+  echo "    arduino-cli was not found (looked in /usr/local/bin and /usr/bin). Install it"
+  echo "    (sudo pacman -S arduino-cli, or a pinned release in /usr/local/bin), or set"
+  echo "    OMARCHY_HARDWARE_ARDUINO_CLI to its absolute path, to enable compiling and"
+  echo "    flashing; serial and GPIO work without it."
 fi
 
 # --- 4. config ---------------------------------------------------------------
@@ -306,12 +329,21 @@ fi
 # --- done --------------------------------------------------------------------
 
 step "Result"
+# setup.sh never edits Claude Code's configuration; this is the one command to
+# run yourself, once per Claude account.
+register_hint() {
+  echo "To give Claude Code the hardware tools, register the MCP server once:"
+  echo "  claude mcp add --scope user omarchy-hardware -- $PLUGIN_DIR/bin/hardware-mcp"
+  echo "then restart any running Claude Code session."
+}
 if $DRY_RUN; then
   echo "    dry-run complete; no files, groups, or packages were changed."
+  echo
+  register_hint
 else
   "$PLUGIN_DIR/bin/doctor.sh"
   echo
-  echo "Register the MCP server through your own Claude/Omarchy configuration if needed."
+  register_hint
   echo "Hardware changes are logged to ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-hardware/audit.log."
   echo "Re-run this script any time; every setup step above is skipped when already done."
 fi

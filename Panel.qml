@@ -40,7 +40,7 @@ Panel {
   property bool catalogExpanded: false
 
   property var scan: ({ checked: false, ok: false, boards: [], error: "" })
-  property var doctor: ({ ready: false, problems: [], pendingRelogin: false, checked: false })
+  property var doctor: ({ ready: false, problems: [], advice: [], pendingRelogin: false, checked: false })
   property var status: ({ checked: false, ok: false, configError: "", error: "", targets: null, audit: null })
 
   readonly property var boards: Model.visibleBoards(scan.boards || [], hideUnknownSerial)
@@ -455,6 +455,36 @@ Panel {
                   label: "Refresh"
                   tooltipText: "Rescan boards and re-check setup"
                   onClicked: root.refreshAll()
+                }
+              }
+            }
+          }
+
+          // Optional tools the plugin can use but setup.sh does not install.
+          Rectangle {
+            width: parent.width
+            visible: !root.setupIncomplete && (root.doctor.advice || []).length > 0
+            radius: root.groupRadius
+            color: root.groupFill
+            implicitHeight: adviceColumn.implicitHeight + Style.space(24)
+
+            Column {
+              id: adviceColumn
+              x: root.rowPadX
+              y: Style.space(12)
+              width: parent.width - root.rowPadX * 2
+              spacing: Style.space(6)
+
+              Repeater {
+                model: root.doctor.advice || []
+                Text {
+                  width: adviceColumn.width
+                  text: modelData.label || ""
+                  color: root.secondary
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  wrapMode: Text.WordWrap
+                  textFormat: Text.PlainText
                 }
               }
             }

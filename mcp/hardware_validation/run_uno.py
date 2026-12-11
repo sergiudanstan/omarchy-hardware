@@ -309,7 +309,9 @@ def main() -> None:
         checks.append({"check": "Validation run completed", "tool": "-", "passed": False,
                        "detail": f"{type(exc).__name__}: {exc}"[:500]})
     result: dict[str, Any] = {"checks": checks}
-    arduino_cli = os.environ.get("OMARCHY_HARDWARE_ARDUINO_CLI", "/usr/local/bin/arduino-cli")
+    from omarchy_hardware.flash import arduino_cli_path
+
+    arduino_cli = arduino_cli_path()
     try:
         cli = subprocess.run(  # noqa: S603 - fixed argv, the same binary the MCP server runs
             [arduino_cli, "version"], capture_output=True, text=True, check=False, timeout=30

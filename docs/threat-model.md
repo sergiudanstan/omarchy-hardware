@@ -366,20 +366,25 @@ The session opened this way is the user's ordinary interactive Claude session,
 running with their own `PATH`. It has no permission the user's other sessions
 lack, and every flash still needs `confirm=true`.
 
-- 1081 automated tests, no hardware required, including adversarial path-escape cases
+- 1091 automated tests, no hardware required, including adversarial path-escape cases
   (`../../dev/sda`, symlink redirection, unlisted hosts, out-of-range pins),
   upload-token forgery (wrong sketch, wrong board, tampered signature, extended expiry),
   and MING injection and transport cases (Flux and line-protocol injection, widened
   topic filters, redirects, proxies, oversized packets, wrong TLS names) against
   in-process MQTT and HTTP fakes.
-- CI on every push: pytest across Python 3.11–3.13, `ruff` with the flake8-bandit ruleset,
+- CI on every push: pytest across Python 3.11–3.14, and again in an Arch Linux container
+  (Omarchy's Python and OpenSSL 4) as an unprivileged user without `USER` set; `ruff`
+  with the flake8-bandit ruleset,
   `shellcheck`, `pip-audit`, and `zizmor` auditing the workflows.
 - CodeQL (`security-and-quality` queries) on every push to `main`, every pull request,
   and weekly.
-- Ten required status checks on `main`: the test matrix (3.11-3.13), `native core`,
-  `dotnet contracts`, `shell scripts`, `plugin manifest`, `documented claims`,
-  `security audit` and `analyze python`. `tests (py3.14)` is deliberately excluded:
-  it is `continue-on-error`.
+- Twelve required status checks on `main`: the test matrix (3.11-3.14),
+  `tests (Arch Linux)`, `native core`, `dotnet contracts`, `shell scripts`,
+  `plugin manifest`, `documented claims`, `security audit` and `analyze python`.
+  The Ubuntu runners alone let two Omarchy-only failures merge green (server
+  certificates without key identifiers, which OpenSSL 4 stopped adding and
+  Python 3.13+ rejects; `setup.sh` failing without `USER`), so the Arch job and
+  3.14 gate merges.
 - Branch protection applies to administrators. With one maintainer that is the
   whole point: required checks that the only person with push access can step
   around are a description of intent, not a control. Force pushes and deletions

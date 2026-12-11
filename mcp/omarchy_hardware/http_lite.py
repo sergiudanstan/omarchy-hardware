@@ -15,6 +15,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import ssl
 import urllib.error
 import urllib.request
@@ -100,11 +101,32 @@ def request(
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         if isinstance(reason, ssl.SSLError):
-            raise HttpError(f"TLS failed ({reason.reason or type(reason).__name__})") from None
+            raise HttpError(f"TLS failed ({tls_detail(reason)})") from None
         raise HttpError(f"could not reach the service ({type(reason).__name__})") from None
     if len(data) > max_bytes:
         raise HttpError(f"the response exceeded {max_bytes} bytes; narrow the request", status)
     return Response(status=status, body=data)
+
+
+_TLS_TEXT = re.compile(r"[^A-Za-z0-9 :.,()_/-]")
+
+
+def tls_detail(exc: BaseException) -> str:
+    """Why a TLS handshake failed, from OpenSSL's own words; never the peer's.
+
+    CERTIFICATE_VERIFY_FAILED alone hides the actual problem (wrong CA, a name
+    that is not on the certificate, or a certificate Python 3.13+'s strict
+    X.509 checks reject), so the verify message is kept when OpenSSL gives one.
+    """
+    verify = getattr(exc, "verify_message", None)
+    reason = getattr(exc, "reason", None)
+    if verify:
+        text = f"certificate verify failed: {verify}"
+    elif isinstance(reason, str) and reason:
+        text = reason
+    else:
+        text = type(exc).__name__
+    return _TLS_TEXT.sub("", text)[:160]
 
 
 def _detail(exc: urllib.error.HTTPError) -> str:
