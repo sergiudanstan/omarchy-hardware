@@ -21,4 +21,4 @@ if [[ $# -ne 1 || ! $1 =~ ^/dev/tty(ACM|USB)[0-9]{1,3}$ ]]; then
 fi
 
 # -B keeps __pycache__ out of the plugin folder, which the shell watches.
-exec env PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -B -s -m omarchy_hardware.arrival "$1"
+exec env PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -P -B -s -m omarchy_hardware.arrival "$1"

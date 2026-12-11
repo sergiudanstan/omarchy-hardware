@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- MING stack over TLS on Omarchy: `examples/ming-stack/bootstrap.sh` now writes the key
+  identifiers into the server certificate. OpenSSL 4 stopped adding them by itself, and
+  Python 3.13+ rejects a certificate without an Authority Key Identifier, so every TLS
+  connection from the MCP server failed with `CERTIFICATE_VERIFY_FAILED`. Re-running
+  `bootstrap.sh` on an existing stack re-issues the server certificate with the same key,
+  names and CA, and restarts the services.
+- TLS errors give OpenSSL's reason ("Missing Authority Key Identifier", "IP address
+  mismatch") instead of only `CERTIFICATE_VERIFY_FAILED`, and MING tools suggest re-issuing
+  a certificate that fails the strict checks.
+- `setup.sh` no longer stops when `USER` is unset, and rebuilds the virtualenv after an Arch
+  Python upgrade (3.14 to 3.15) instead of leaving one whose packages no longer import;
+  `doctor.sh` reports that case as "Python was upgraded".
+- Arch's packaged arduino-cli (`/usr/bin/arduino-cli`) is found when `/usr/local/bin` has
+  none. A relative `OMARCHY_HARDWARE_ARDUINO_CLI` no longer stops the whole MCP server at
+  start; the tools that need arduino-cli report it instead.
+- Every Python launcher runs with `-P`, so a `json.py` (or any module name) in a project
+  folder or `$HOME` can no longer replace a module inside the MCP server or the bar helpers.
+
+### Changed
+- arduino-cli and the board cores are optional, so the panel lists them as advice instead of
+  showing a permanent "setup incomplete" warning that "Run setup" could not clear.
+- `setup.sh` prints the exact `claude mcp add` command that registers the MCP server.
+- CI: the `filelock` CVEs in the CI lock are fixed, Python 3.14 gates merges, and the suite
+  also runs in an Arch Linux container without `USER`, matching Omarchy.
+
 ## [0.2.2] - 2026-11-26
 
 ### Changed

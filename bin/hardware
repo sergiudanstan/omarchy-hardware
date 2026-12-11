@@ -5,4 +5,5 @@ set -euo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Use this checkout's stdlib-only implementation, even before virtualenv setup.
 export PYTHONPATH="$PLUGIN_DIR/mcp${PYTHONPATH:+:$PYTHONPATH}"
-PYTHONDONTWRITEBYTECODE=1 exec python3 -B -m omarchy_hardware "$@"
+# -P keeps the working directory off sys.path, so files there cannot shadow plugin modules.
+PYTHONDONTWRITEBYTECODE=1 exec python3 -P -B -m omarchy_hardware "$@"

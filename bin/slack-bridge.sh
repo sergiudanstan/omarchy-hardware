@@ -16,4 +16,4 @@ if [[ ! -x $PYTHON ]]; then
   exit 1
 fi
 
-exec env PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON" -B -m omarchy_hardware.slack_bridge "$@"
+exec env PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON" -P -B -m omarchy_hardware.slack_bridge "$@"

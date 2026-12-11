@@ -20,6 +20,8 @@ import struct
 import time
 from dataclasses import dataclass
 
+from .http_lite import tls_detail
+
 CONNECT = 0x10
 CONNACK = 0x20
 PUBLISH = 0x30
@@ -166,7 +168,7 @@ class Client:
             self._handshake()
         except ssl.SSLError as exc:
             self._abandon(raw)
-            raise MqttError(f"TLS handshake failed ({exc.reason or type(exc).__name__})") from exc
+            raise MqttError(f"TLS handshake failed ({tls_detail(exc)})") from exc
         except OSError as exc:
             # A stalled or reset TLS handshake is TimeoutError/ConnectionResetError,
             # not SSLError; callers only expect MqttError.

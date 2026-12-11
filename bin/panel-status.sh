@@ -27,7 +27,7 @@ fi
 trap 'rm -f "$errors"' EXIT
 
 # -B keeps __pycache__ out of the plugin folder, which the shell watches.
-if ! output=$(PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -B -s -m omarchy_hardware.panel_status 2>"$errors"); then
+if ! output=$(PYTHONPATH="$PLUGIN_DIR/mcp" "$PYTHON3" -P -B -s -m omarchy_hardware.panel_status 2>"$errors"); then
   printf '{"ok":false,"config_error":"","error":%s,"targets":null,"audit":null}\n' "$("$PYTHON3" -I -c 'import json,sys; print(json.dumps(sys.stdin.read()[-400:]))' <"$errors" 2>/dev/null || echo '"status failed"')"
   exit 0
 fi

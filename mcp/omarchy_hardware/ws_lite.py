@@ -23,6 +23,8 @@ import struct
 import time
 import urllib.parse
 
+from .http_lite import tls_detail
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_HEADER_BYTES = 16 * 1024
 MAX_MESSAGE_BYTES = 1024 * 1024
@@ -71,7 +73,7 @@ class Client:
                 raw = context.wrap_socket(raw, server_hostname=self.host)
             except (OSError, ssl.SSLError) as exc:
                 raw.close()
-                raise WsError(f"TLS failed ({type(exc).__name__})") from None
+                raise WsError(f"TLS failed ({tls_detail(exc)})") from None
         self.sock = raw
         try:
             self._handshake(path, port, parts.scheme)

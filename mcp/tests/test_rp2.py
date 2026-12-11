@@ -512,10 +512,18 @@ def test_run_group_kills_children_on_timeout(tmp_path):
     child = int(marker.read_text(encoding="utf-8"))
     import time
 
-    for _ in range(50):
+    def running(pid):
+        # Killed is enough: in a container whose PID 1 does not reap orphans
+        # (GitHub's job containers), the dead child stays a zombie that
+        # os.kill(pid, 0) still finds.
         try:
-            os.kill(child, 0)
-        except ProcessLookupError:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+                return handle.read().rsplit(")", 1)[1].split()[0] not in ("Z", "X")
+        except (FileNotFoundError, ProcessLookupError):
+            return False
+
+    for _ in range(50):
+        if not running(child):
             break
         time.sleep(0.05)
     else:

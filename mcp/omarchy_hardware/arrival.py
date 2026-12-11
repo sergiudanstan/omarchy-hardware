@@ -24,9 +24,10 @@ from typing import Any
 from . import board_profiles, journal, project
 from .boards import enumerate_boards
 from .errors import ToolError
+from .flash import arduino_cli_path
 
 NOTIFY_SEND = "/usr/bin/notify-send"
-ARDUINO_CLI = os.environ.get("OMARCHY_HARDWARE_ARDUINO_CLI", "/usr/local/bin/arduino-cli")
+ARDUINO_CLI = arduino_cli_path()
 EXPIRE_MS = 60_000
 WAIT_TIMEOUT_S = 90
 

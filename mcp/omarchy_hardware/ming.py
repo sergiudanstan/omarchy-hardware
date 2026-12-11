@@ -103,12 +103,24 @@ def read_secret(env: str | None, path: str | None, label: str) -> str | None:
 # --------------------------------------------------------------------------- errors
 
 
+STRICT_CERT_HINT = (
+    "The certificate fails Python 3.13+'s strict X.509 checks. Re-issue it with key identifiers; "
+    "for the example stack, re-run examples/ming-stack/bootstrap.sh, which re-issues it with the same CA."
+)
+
+
+def _strict_cert_problem(text: str) -> bool:
+    return "Key Identifier" in text or "key usage" in text.lower()
+
+
 def _mqtt_failure(broker: MingMqttBroker, exc: mqtt_lite.MqttError) -> ToolError:
     text = str(exc)
     code = errors.SERVICE_UNREACHABLE if text.startswith("could not connect") else errors.SERVICE_ERROR
     hint = "Check the broker is running and the [[ming.mqtt]] security settings match it."
     if "user name or password" in text or "not authorized" in text:
         hint = "Check the username and password named under its security table, and the broker's ACL."
+    elif _strict_cert_problem(text):
+        hint = STRICT_CERT_HINT
     return ToolError(code, f"MQTT {broker.name!r}: {text}.", hint)
 
 
@@ -117,6 +129,7 @@ def _http_failure(kind: str, name: str, exc: http_lite.HttpError) -> ToolError:
         return ToolError(
             errors.SERVICE_UNREACHABLE,
             f"{kind} {name!r}: {exc}.",
+            STRICT_CERT_HINT if _strict_cert_problem(str(exc)) else
             "Check the service is running and its url in config.toml.",
         )
     hint = ""

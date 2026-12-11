@@ -8,10 +8,15 @@ export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 VENV="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-hardware/venv"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-hardware/config.toml"
 
+# problems block the MCP server or serial access and make the panel ask for
+# setup; advice is optional tooling (arduino-cli, board cores) that setup.sh
+# cannot install, shown without marking setup as incomplete.
 problems=()
+advice=()
 pending_relogin=false
 
 add() { problems+=("{\"id\":\"$1\",\"label\":\"$2\"}"); }
+note() { advice+=("{\"id\":\"$1\",\"label\":\"$2\"}"); }
 
 # Arch uses uucp for serial device access; dialout only exists on Debian-likes.
 serial_group=""
@@ -35,8 +40,13 @@ if [[ -n $serial_group ]]; then
   fi
 fi
 
+venv_minor=""
+[[ -f $VENV/pyvenv.cfg ]] && venv_minor="$(sed -n 's/^version[_info]* *= *\([0-9]*\.[0-9]*\).*/\1/p' "$VENV/pyvenv.cfg" | head -n1)"
+host_minor="$(/usr/bin/python3 -I -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
 if [[ ! -x $VENV/bin/python ]]; then
   add "venv" "Create the Python environment for the MCP server"
+elif [[ -n $venv_minor && -n $host_minor && $venv_minor != "$host_minor" ]]; then
+  add "venv-python" "Python was upgraded to $host_minor; run setup to rebuild the environment"
 # find_spec locates the packages without importing them: importing asyncua
 # alone costs over a second of CPU, and the panel runs this check regularly.
 elif ! "$VENV/bin/python" -I -B -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('mcp', 'serial', 'asyncua')))" >/dev/null 2>&1; then
@@ -51,11 +61,18 @@ else
   fi
 fi
 
-# The exact path the MCP server executes (flash.py). A relative override is
+# The path the MCP server executes (flash.arduino_cli_path): an override as
+# given, else /usr/local/bin, else Arch's /usr/bin. A relative override is
 # rejected there, so it counts as missing here rather than resolving against cwd.
-ARDUINO_BIN="${OMARCHY_HARDWARE_ARDUINO_CLI:-/usr/local/bin/arduino-cli}"
+if [[ -n ${OMARCHY_HARDWARE_ARDUINO_CLI:-} ]]; then
+  ARDUINO_BIN="$OMARCHY_HARDWARE_ARDUINO_CLI"
+elif [[ ! -x /usr/local/bin/arduino-cli && -x /usr/bin/arduino-cli ]]; then
+  ARDUINO_BIN="/usr/bin/arduino-cli"
+else
+  ARDUINO_BIN="/usr/local/bin/arduino-cli"
+fi
 if [[ $ARDUINO_BIN != /* || ! -x $ARDUINO_BIN ]]; then
-  add "arduino-cli" "Install a trusted pinned arduino-cli release to compile and flash sketches"
+  note "arduino-cli" "Install arduino-cli (sudo pacman -S arduino-cli) to compile and flash sketches"
 fi
 
 [[ -f $CONFIG ]] || add "config" "Write the default config file"
@@ -88,21 +105,21 @@ done 2>/dev/null
 
 if $stm32_present; then
   [[ -d $ARDUINO_DATA/packages/STMicroelectronics/hardware/stm32 ]] ||
-    add "stm32-core" "Install the STM32 core: arduino-cli core install STMicroelectronics:stm32"
+    note "stm32-core" "Install the STM32 core: arduino-cli core install STMicroelectronics:stm32"
   $stm32_no_access &&
-    add "stm32-access" "Install ST-LINK/DFU udev rules (stlink, dfu-util) to access the STM32 device"
+    note "stm32-access" "Install ST-LINK/DFU udev rules (stlink, dfu-util) to access the STM32 device"
 fi
 
 if $rp2_present && [[ ! -d $ARDUINO_DATA/packages/rp2040/hardware/rp2040 ]]; then
-  add "rp2040-core" "Install the Raspberry Pi Pico core: arduino-cli core install rp2040:rp2040"
+  note "rp2040-core" "Install the Raspberry Pi Pico core: arduino-cli core install rp2040:rp2040"
 fi
 
 if $esp32_present && [[ ! -d $ARDUINO_DATA/packages/esp32/hardware/esp32 ]]; then
-  add "esp32-core" "Install the ESP32 core: arduino-cli core install esp32:esp32"
+  note "esp32-core" "Install the ESP32 core: arduino-cli core install esp32:esp32"
 fi
 
 ready=false
 ((${#problems[@]} == 0)) && ready=true
 
-printf '{"ready":%s,"pending_relogin":%s,"problems":[%s]}\n' \
-  "$ready" "$pending_relogin" "$(IFS=,; echo "${problems[*]-}")"
+printf '{"ready":%s,"pending_relogin":%s,"problems":[%s],"advice":[%s]}\n' \
+  "$ready" "$pending_relogin" "$(IFS=,; echo "${problems[*]-}")" "$(IFS=,; echo "${advice[*]-}")"
