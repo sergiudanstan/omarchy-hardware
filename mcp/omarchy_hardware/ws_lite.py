@@ -61,6 +61,9 @@ class Client:
         port = parts.port or (443 if parts.scheme == "wss" else 80)
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         self._buffer = b""
+        # When any frame (pong included) last arrived; lets a caller notice a
+        # connection that died silently, as TCP does across suspend.
+        self.last_frame_at = time.monotonic()
         self._deadline: float | None = time.monotonic() + timeout
         try:
             raw = socket.create_connection((self.host, port), timeout=timeout)
@@ -188,6 +191,10 @@ class Client:
     def send_text(self, text: str) -> None:
         self._send_frame(OP_TEXT, text.encode("utf-8"))
 
+    def ping(self) -> None:
+        """Ask the server for a pong; recv_text consumes it and updates last_frame_at."""
+        self._send_frame(OP_PING, os.urandom(4))
+
     def recv_text(self, timeout: float | None = None) -> str | None:
         """The next text message, or None if nothing complete arrived within timeout."""
         message = b""
@@ -198,6 +205,7 @@ class Client:
                 self._deadline = deadline
                 self._remaining()
                 fin, opcode, payload = self._read_frame()
+                self.last_frame_at = time.monotonic()
                 if opcode == OP_PING:
                     self._send_frame(OP_PONG, payload)
                     continue

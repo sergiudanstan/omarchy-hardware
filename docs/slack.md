@@ -122,3 +122,5 @@ The footer of each reply shows its tier, time and cost.
 | "not on this workstation's Slack access list" | Add the person's `U…` ID to `readers` or `observers` |
 | `connect failed` | Wrong app-level token, or Socket Mode is off for the app |
 | "Claude Code was not found" | Set `OMARCHY_HARDWARE_CLAUDE` to Claude's absolute path |
+| `no traffic from Slack for N s; reconnecting` | The connection died silently (suspend, a network change). The bridge pings after 20 s of silence and reconnects after 45 s on its own |
+| `request from U… failed: claude exited N: …` | Claude Code refused the request; the text after the colon is its own error (often an option an old Claude Code does not know: run `claude update`) |

@@ -411,3 +411,57 @@ def test_timeout_stops_descendant_before_it_can_write(tmp_path):
     assert not result.ok and "longer than 1 s" in result.text
     time.sleep(1.5)
     assert not marker.exists(), "a descendant survived the reported timeout"
+
+
+def test_serve_pings_then_reconnects_a_silent_connection(bridge, monkeypatch):
+    # After suspend no FIN arrives: reads just time out. The bridge must notice.
+    clock = [1000.0]
+    monkeypatch.setattr(sb.time, "monotonic", lambda: clock[0])
+    connects, pings, logs = [], [], []
+    monkeypatch.setattr(bridge, "log", logs.append)
+
+    class SilentClient:
+        def __init__(self, url):
+            connects.append(url)
+            if len(connects) > 1:
+                raise SystemExit
+            self.last_frame_at = clock[0]
+
+        def recv_text(self, timeout):
+            clock[0] += timeout
+            return None
+
+        def ping(self):
+            pings.append(clock[0])
+
+        def send_text(self, text):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(bridge, "worker", lambda: None)
+    with pytest.raises(SystemExit):
+        bridge.serve(connect=SilentClient)
+    assert pings, "a silent connection is pinged first"
+    assert any("no traffic from Slack" in line for line in logs)
+    assert len(connects) == 2
+
+
+def test_a_failed_claude_run_is_explained_in_the_log(tmp_path, monkeypatch):
+    binary = tmp_path / "claude"
+    binary.write_text("#!/bin/sh\ncat > /dev/null\necho \"error: unknown option '--restricted'\" >&2\nexit 2\n")
+    binary.chmod(binary.stat().st_mode | stat.S_IXUSR)
+    outcome = sb.run_claude([str(binary), "-p"], "question", 5, tmp_path)
+    assert outcome.ok is False
+    assert outcome.detail == "claude exited 2: error: unknown option '--restricted'"
+    assert "question" not in outcome.detail
+
+
+def test_work_once_logs_why_a_request_failed(bridge, monkeypatch):
+    logs = []
+    monkeypatch.setattr(bridge, "log", logs.append)
+    bridge.runner = lambda *a: sb.Outcome(False, "The request failed.", 1.0, None, detail="claude exited 1: boom")
+    bridge.work_once(sb.Request(READER, CHANNEL, "1.1", "1.1", "q", "read"))
+    assert any("claude exited 1: boom" in line for line in logs)
+    assert "boom" not in bridge.api.posts[-1][2], "the detail is for the owner, not the channel"

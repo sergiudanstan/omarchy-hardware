@@ -61,6 +61,11 @@ MODEL = re.compile(r"[A-Za-z0-9._\[\]-]{1,64}")
 MAX_REQUEST_CHARS = 2000
 MAX_REPLY_CHARS = 3800
 QUEUE_LIMIT = 5
+# Socket Mode connections die silently across suspend or a network change: no
+# FIN arrives, so reads just time out. After this much silence the bridge pings,
+# and after the longer one it reconnects.
+PING_AFTER_S = 20.0
+DEAD_AFTER_S = 45.0
 
 # Beyond the read-only tools, "observe" may open and read ports and compile. These
 # change no firmware, pin, file or message. Opening a port resets many boards.
@@ -252,6 +257,9 @@ class Outcome:
     text: str
     seconds: float
     cost_usd: float | None = None
+    # For the owner's log only, never posted to Slack: the exit status and the end of
+    # claude's stderr. The Slack text went in on stdin, so it is not in there.
+    detail: str = ""
 
 
 def workspace() -> Path:
@@ -290,18 +298,23 @@ def run_claude(argv: list[str], prompt: str, timeout: int, cwd: Path) -> Outcome
         # Slack text goes in on stdin, never on the command line.
         result = flash.run_group(argv, timeout, input=prompt, cwd=cwd)
     except subprocess.TimeoutExpired:
-        return Outcome(False, f"That took longer than {timeout} s, so I stopped.", time.monotonic() - started)
+        return Outcome(False, f"That took longer than {timeout} s, so I stopped.", time.monotonic() - started,
+                       detail=f"timed out after {timeout} s")
     seconds = time.monotonic() - started
+    stderr_tail = " ".join("".join(ch if ch.isprintable() else " " for ch in (result.stderr or "")[-500:]).split())
+    detail = f"claude exited {result.returncode}" + (f": {stderr_tail}" if stderr_tail else "")
     try:
         data = json.loads(result.stdout)
     except ValueError:
         data = None
     if not isinstance(data, dict):
-        return Outcome(False, "Claude did not return a readable answer. The owner can check the bridge log.", seconds)
+        return Outcome(False, "Claude did not return a readable answer. The owner can check the bridge log.", seconds,
+                       detail=detail)
     text = data.get("result") if isinstance(data.get("result"), str) else ""
     cost = data.get("total_cost_usd") if isinstance(data.get("total_cost_usd"), int | float) else None
     if data.get("is_error") or result.returncode != 0:
-        return Outcome(False, text or "The request failed. The owner can check the bridge log.", seconds, cost)
+        return Outcome(False, text or "The request failed. The owner can check the bridge log.", seconds, cost,
+                       detail=detail)
     return Outcome(True, text or "(no answer)", seconds, cost)
 
 
@@ -417,6 +430,9 @@ class Bridge:
                   f"<slack_request>\n{request.text}\n</slack_request>")
         run = self.runner if self.runner is not None else run_claude
         outcome = run(argv, prompt, self.settings.max_runtime_s, self.workdir)
+        if not outcome.ok and outcome.detail:
+            # The reply tells people to check the bridge log; this is what they find there.
+            self.log(f"request from {request.user} failed: {outcome.detail}")
         body = slack_escape(outcome.text.strip())
         if len(body) > MAX_REPLY_CHARS:
             body = body[:MAX_REPLY_CHARS] + "…"
@@ -463,9 +479,20 @@ class Bridge:
             backoff = 1.0
             self.log("connected to Slack")
             try:
+                pinged_at = 0.0
                 while True:
-                    message = client.recv_text(timeout=30)
+                    message = client.recv_text(timeout=10)
                     if message is None:
+                        last = getattr(client, "last_frame_at", None)
+                        if last is None:
+                            continue
+                        idle = time.monotonic() - last
+                        if idle > DEAD_AFTER_S:
+                            self.log(f"no traffic from Slack for {idle:.0f} s; reconnecting")
+                            break
+                        if idle > PING_AFTER_S and time.monotonic() - pinged_at > PING_AFTER_S:
+                            client.ping()
+                            pinged_at = time.monotonic()
                         continue
                     try:
                         envelope = json.loads(message)
