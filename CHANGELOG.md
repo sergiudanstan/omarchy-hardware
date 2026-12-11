@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-11
+
+Fixes from a full review of 0.2.2 on current Omarchy (4.6, Python 3.14, OpenSSL 4), and
+the two findings of the plugin marketplace's review. See the README's new "Using it",
+"Update" and "Troubleshooting" sections. MING users: re-run `bootstrap.sh` once.
+
 ### Fixed
 - A failed `compile_sketch` shows the compiler's errors; it used to show the end of
   arduino-cli's JSON, which is build properties.
