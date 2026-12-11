@@ -34,7 +34,7 @@ from string import Template
 from typing import Any
 
 from . import board_profiles, journal, parts
-from .boards import enumerate_boards
+from .boards import enumerate_boards, profile_id_of, with_labels
 from .config import ConfigError
 from .config import load as load_config
 from .errors import ToolError
@@ -106,7 +106,8 @@ def _flash_status(project_dir: Path) -> dict[str, Any]:
         config = load_config()
     except ConfigError as exc:
         return {"allowed": False, "config_error": str(exc)}
-    roots = [os.path.realpath(root) for root in config.sketch_roots]
+    # The same expansion flash.resolve_sketch_dir applies, so "~/Projects" counts.
+    roots = [os.path.realpath(os.path.expanduser(root)) for root in config.sketch_roots]
     target = os.path.realpath(project_dir)
     inside = any(target == root or target.startswith(root.rstrip("/") + "/") for root in roots)
     return {"allowed": config.allow_flash, "project_inside_sketch_roots": inside, "sketch_roots": roots}
@@ -114,9 +115,10 @@ def _flash_status(project_dir: Path) -> dict[str, Any]:
 
 def gather(port: str, project_dir: Path) -> dict[str, Any]:
     """Everything the session starts from. The USB serial number is left out."""
-    board = _board(check_port(port))
-    fqbn = board.get("suggested_fqbn")
-    profile_id = board_profiles.profile_id_for_fqbn(fqbn)
+    # The view the bar shows: the user's label, probed chip and bound profile,
+    # whose build FQBN replaces the USB guess.
+    board = with_labels([_board(check_port(port))])[0]
+    profile_id = profile_id_of(board)
     try:
         history = journal.history(board)
     except ToolError as exc:

@@ -212,3 +212,12 @@ def test_tool_resolves_the_board_like_board_profile():
     assert server.wiring_check([{"pin": "D3", "role": "pwm"}])["error"]["code"] == errors.INVALID_ARGUMENT
     missing = server.wiring_check([{"pin": "D3", "role": "pwm"}], fqbn="arduino:avr:leonardo")
     assert missing["error"]["code"] == errors.PROFILE_NOT_FOUND
+
+
+def test_feather_esp32s3_tft_stemma_qt_sensor_is_not_refused():
+    # GPIO42/41 are the default I2C bus and the STEMMA QT port: caution, not reserved.
+    result = _check("adafruit_feather_esp32s3_tft", [
+        {"pin": "GPIO42", "part": "BME280", "role": "i2c_sda", "part_voltage": 3.3, "i2c_address": "0x77"},
+        {"pin": "GPIO41", "part": "BME280", "role": "i2c_scl", "part_voltage": 3.3},
+    ])
+    assert result["verdict"] != "fail", result["findings"]

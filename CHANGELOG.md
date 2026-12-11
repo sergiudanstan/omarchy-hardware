@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Boards that were missing or misnamed: STM32 Nucleo drives labelled `NODE_<part>` (most
+  ST-LINK firmware) or just `NUCLEO`; genuine Arduino Uno, Mega, Leonardo and Micro IDs; the
+  Adafruit Feather ESP32-S3 / TFT / no-PSRAM and QT Py ESP32-S2/S3 (the table named a QT Py
+  S2 "Feather ESP32-S3"); the Feather RP2040. The IDs are checked against a snapshot of the
+  cores' `boards.txt`.
+- A Raspberry Pi Pico running MicroPython or pico-sdk firmware is no longer called a Pico
+  (RP2040) on its PID alone; it is offered all four Pico FQBNs.
+- "Start with Claude" and the plug-in notification use the profile you bound to the board,
+  and no longer give a bare ESP32-S3 the DevKitC pinout.
+- The Feather ESP32-S3 TFT's STEMMA QT, SPI and UART header pins are usable in wiring checks.
+- `sketch_roots` written as `~/…` count when a project folder is checked against them.
 - Firmware backup and restore keep the chip identity and the flash access in one device
   session (marketplace review). A backup is filed under the MAC that the read itself
   reported; a restore checks the MAC with the chip held in its ROM bootloader and writes in

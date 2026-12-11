@@ -428,9 +428,7 @@ def describe_board(port: str) -> dict[str, Any]:
         board={
             **board,
             "open_session": session.session_id if session else None,
-            "profile_id": board.get("profile_id") or (
-                None if board.get("board_type") == ESP_NATIVE_USB else
-                board_profiles.profile_id_for_fqbn(board.get("suggested_fqbn"))),
+            "profile_id": boards.profile_id_of(board),
             "chip": journal.display_info(board)["chip"],
         }
     )
@@ -1213,8 +1211,9 @@ def upload_sketch(
                 raise ToolError(
                     errors.UNKNOWN_BOARD,
                     f"{resolved} is an unrecognised device ({board['vid']}:{board['pid']}).",
-                    "Refusing to flash a board we cannot identify. If fingerprint_board names its chip, the user "
-                    "can allow that with [flash] allow_fingerprinted = true.",
+                    "Refusing to flash a board we cannot identify. For an ESP32 behind a CH340/CP210x bridge, "
+                    "fingerprint_board can name its chip and the user can allow that with "
+                    "[flash] allow_fingerprinted = true; AVR clones cannot be vouched for this way.",
                 )
         elif not _matches_flash_fqbn(board, fqbn):
             raise ToolError(

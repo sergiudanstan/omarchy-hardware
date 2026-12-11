@@ -146,16 +146,16 @@ caution = "Strapping pin, sampled at reset: high = normal boot, low = download m
 [[pins]]
 name = "GPIO1"
 gpio = 1
-caps = ["digital", "pwm", "interrupt", "analog_in", "touch"]
+caps = ["digital", "pwm", "interrupt", "analog_in", "touch", "uart_tx"]
 adc = "ADC1_CH0"
-reserved = "Feather header TX (the variant's TX pin) and touch pad T1."
+caution = "Feather header TX (the variant's TX pin, Serial1) and touch pad T1."
 
 [[pins]]
 name = "GPIO2"
 gpio = 2
-caps = ["digital", "pwm", "interrupt", "analog_in", "touch"]
+caps = ["digital", "pwm", "interrupt", "analog_in", "touch", "uart_rx"]
 adc = "ADC1_CH1"
-reserved = "Feather header RX (the variant's RX pin) and touch pad T2."
+caution = "Feather header RX (the variant's RX pin, Serial1) and touch pad T2."
 
 # --- GPIO5-6, 8-10: ADC1 digital header pins ---
 [[pins]]
@@ -286,20 +286,20 @@ reserved = "NeoPixel power enable (NEOPIXEL_POWER), driven high by initVariant()
 [[pins]]
 name = "GPIO35"
 gpio = 35
-caps = ["digital", "pwm", "interrupt"]
-reserved = "SPI MOSI on the header (the variant's MOSI); the TFT also listens on this line."
+caps = ["digital", "pwm", "interrupt", "spi_mosi"]
+caution = "SPI MOSI on the header (the variant's MOSI); the TFT also listens on this line, so give other SPI parts their own chip select."
 
 [[pins]]
 name = "GPIO36"
 gpio = 36
-caps = ["digital", "pwm", "interrupt"]
-reserved = "SPI SCK on the header (the variant's SCK); the TFT also listens on this line."
+caps = ["digital", "pwm", "interrupt", "spi_sck"]
+caution = "SPI SCK on the header (the variant's SCK); the TFT also listens on this line, so give other SPI parts their own chip select."
 
 [[pins]]
 name = "GPIO37"
 gpio = 37
-caps = ["digital", "pwm", "interrupt"]
-reserved = "SPI MISO on the header (the variant's MISO); the TFT never drives it (write-only per the Zephyr board port)."
+caps = ["digital", "pwm", "interrupt", "spi_miso"]
+caution = "SPI MISO on the header (the variant's MISO); the TFT never drives it (write-only per the Zephyr board port)."
 
 # --- GPIO39-40, 45: remaining TFT control pins ---
 [[pins]]
@@ -324,11 +324,11 @@ caution = "TFT backlight, active high (Zephyr board port; Adafruit's sibling TFT
 [[pins]]
 name = "GPIO41"
 gpio = 41
-caps = ["digital", "pwm", "interrupt"]
-reserved = "I2C SCL (the variant's SCL), 5k pull-up, shared with the STEMMA QT connector and the battery fuel gauge."
+caps = ["digital", "pwm", "interrupt", "i2c_scl"]
+caution = "I2C SCL (the variant's SCL), 5k pull-up, shared with the STEMMA QT connector and the battery fuel gauge (MAX17048 at 0x36 or LC709203F at 0x0b). The bus is powered by TFT_I2C_POWER (GPIO21), which initVariant() drives high."
 
 [[pins]]
 name = "GPIO42"
 gpio = 42
-caps = ["digital", "pwm", "interrupt"]
-reserved = "I2C SDA (the variant's SDA), 5k pull-up, shared with the STEMMA QT connector and the battery fuel gauge."
+caps = ["digital", "pwm", "interrupt", "i2c_sda"]
+caution = "I2C SDA (the variant's SDA), 5k pull-up, shared with the STEMMA QT connector and the battery fuel gauge (MAX17048 at 0x36 or LC709203F at 0x0b). The bus is powered by TFT_I2C_POWER (GPIO21), which initVariant() drives high."
