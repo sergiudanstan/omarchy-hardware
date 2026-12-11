@@ -18,47 +18,172 @@ Omarchy ships no serial support and no MCP servers, so this adds both:
 | Python 3.11+ | everything | already on Omarchy |
 | `mcp`, `pyserial`, `asyncua` (LGPL-3.0+, unmodified) | the MCP server; `asyncua` for Weintek OPC UA | `setup.sh`, into `~/.local/share/omarchy-hardware/venv` |
 | membership of `uucp` (`dialout` on Debian-likes) | serial access | `setup.sh` (`sudo usermod`) |
-| `arduino-cli` | compiling and flashing | installed separately by the user |
+| `arduino-cli` and a board core | compiling and flashing | you: `sudo pacman -S arduino-cli` (or a pinned release in `/usr/local/bin`) |
 | `openssh` | Raspberry Pi GPIO | already on Omarchy |
 | Claude Code | the MCP tools | already on Omarchy |
 
-Serial monitoring and board listing work without `arduino-cli`. GPIO needs a Pi you can
-already reach over SSH with key-based login. The Pi's host key must already be present
+Board listing, serial monitoring and the panel work without `arduino-cli`. GPIO needs a Pi
+you can already reach over SSH with key-based login, and the Pi's host key must already be
 in `~/.ssh/known_hosts`; new keys are not accepted automatically.
 
 ## Install
 
-```bash
-omarchy plugin add https://github.com/sergiudanstan/omarchy-hardware --enable
-~/.config/omarchy/plugins/io.github.sergiudanstan.hardware/bin/setup.sh
+1. **Add the plugin** and put it on the bar:
+
+   ```bash
+   omarchy plugin add https://github.com/sergiudanstan/omarchy-hardware --enable
+   ```
+
+2. **Run setup.** It adds you to the serial group (one `sudo`), creates the Python
+   environment from the hash-pinned lock, and writes a default config:
+
+   ```bash
+   ~/.config/omarchy/plugins/io.github.sergiudanstan.hardware/bin/setup.sh
+   ```
+
+3. **Log out and back in**, so the new group membership applies. The panel says so until
+   you do.
+
+4. **Give Claude Code the hardware tools.** `setup.sh` never edits Claude Code's settings;
+   it prints this command for you to run once:
+
+   ```bash
+   claude mcp add --scope user omarchy-hardware -- ~/.config/omarchy/plugins/io.github.sergiudanstan.hardware/bin/hardware-mcp
+   claude mcp list    # omarchy-hardware should say "connected"
+   ```
+
+   Restart any Claude Code session that was already open. With several Omarchy agent
+   accounts, run it once per account.
+
+5. **Optional: compiling and flashing.** Install `arduino-cli` and the core for your board,
+   then allow flashing in `~/.config/omarchy-hardware/config.toml` (see
+   [Configuration](#configuration)):
+
+   ```bash
+   sudo pacman -S arduino-cli
+   arduino-cli core update-index
+   arduino-cli core install arduino:avr      # Uno, Nano, Mega, Leonardo
+   arduino-cli config add board_manager.additional_urls \
+     https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   arduino-cli core update-index && arduino-cli core install esp32:esp32   # ESP32 boards
+   ```
+
+   The Pico (`rp2040:rp2040`) and STM32 (`STMicroelectronics:stm32`) cores need their own
+   board-manager URLs the same way; the panel lists the core a plugged-in board needs.
+
+`setup.sh` is idempotent; re-run it any time. `--check` prints the current state as JSON
+without changing anything, `--dry-run` prints what would run, and the panel's "Run setup"
+button opens it in a terminal so you can watch it. It installs Python dependencies only
+from `mcp/requirements.lock`, with hashes, and fetches nothing unpinned. The MCP server
+runs `arduino-cli` from `/usr/local/bin`, then `/usr/bin`, and `ssh` from `/usr/bin`;
+`OMARCHY_HARDWARE_ARDUINO_CLI` and `OMARCHY_HARDWARE_SSH` override them with absolute paths.
+
+## Using it
+
+**The bar.** The chip icon appears when a board is plugged in (or always, with
+`showWhenNoBoards`). Click it for the panel: each board with its port, what it was last
+flashed with, and a **Start with Claude** button. In the panel, <kbd>R</kbd> rescans and
+<kbd>S</kbd> runs setup; a middle click on the icon rescans too. To open the panel from the
+keyboard, add a binding to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + ALT + H", "Hardware panel", "omarchy-shell shell toggle io.github.sergiudanstan.hardware")
 ```
 
-Then **log out and back in** — group membership only applies to new login sessions. The
-panel will say so until you do.
+**Plugging in a board** shows a notification with **Start with Claude** and **Serial
+monitor**. Start with Claude creates `~/Projects/hw/<board>-<time>/` and opens Claude Code
+there with the board's facts and these commands:
 
-`setup.sh` does not modify Claude Code or install third-party executables. Install a
-trusted, pinned `arduino-cli` release separately if compiling or flashing is needed.
-Runtime SSH defaults to `/usr/bin/ssh` and Arduino CLI defaults to
-`/usr/local/bin/arduino-cli`; overrides must be absolute paths. `setup.sh` and the panel
-check those exact paths.
-`setup.sh` installs Python dependencies, including the `setuptools` build backend, only
-from the hash-pinned `mcp/requirements.lock`, then installs the server with
-`--no-build-isolation` so pip fetches nothing unpinned.
-`setup.sh` is idempotent; re-run it any time. `--check` prints the current state as JSON
-without changing anything, `--dry-run` prints the commands that would run without
-sudo/pip/file writes, and the panel's "Run setup" button just opens it in a terminal so
-you can watch what it does.
+| Command | What it does |
+|---|---|
+| `/hw-propose` | suggests projects from the board and your parts (`~/.config/omarchy-hardware/parts.toml`) |
+| `/hw-wire` | plans the wiring and checks it against the board's pin profile |
+| `/hw-build` | writes the firmware, compiles it, asks you, flashes it, and checks its self-test |
+| `/hw-probe` | flashes a read-only I2C scanner to see what is connected |
+| `/hw-display` | identifies, wires and tests a display on the board |
+| `/hw-dashboard` | streams the board's readings into the MING stack (MQTT, InfluxDB, Grafana) |
+
+**In any Claude Code session** you can simply ask, for example:
+
+- "Which boards are connected?" (`list_boards`, `describe_board`)
+- "Open the serial port of the Uno at 9600 and show me what it prints." (`serial_open`, `serial_read`)
+- "Compile ~/Projects/hw/blink for the Nano and flash it." (`compile_sketch`, then `upload_sketch`)
+- "What is this ESP32? Back up its firmware before we flash anything." (`board_probe`, `firmware_backup`)
+- "Check this wiring before I power it: BME280 on SDA/SCL, LED on D3." (`wiring_check`)
+
+**Claude asks before anything that changes a board.** Flashing, writing to a serial port,
+running MicroPython code, driving a GPIO pin, restoring a backup, and resetting a board to
+identify it (`board_probe`, `fingerprint_board`) all need your go-ahead, which Claude
+passes as `confirm=true`. Flashing is also off until you allow it in `config.toml`, and
+every action that touches hardware is written to an audit log (`audit_status` checks it).
+
+**Boards behind a USB-serial chip.** Classic ESP32 boards and Nano clones sit behind a
+CH340, CP210x or FTDI chip, so USB cannot say what they are, and the panel hides such
+adapters by default. Ask Claude to label the board (`board_label`) or identify it
+(`board_probe` for an ESP32), and it shows up from then on. To list every adapter instead:
+
+```bash
+omarchy bar set io.github.sergiudanstan.hardware hideUnknownSerial false --json
+```
+
+**Widget settings**: `scanIntervalSec` (5), `showWhenNoBoards` (false),
+`showSupportedBoards` (true), `hideUnknownSerial` (true), `notifyOnArrival` (true) and
+`notifyUnknownAdapters` (false), each set with `omarchy bar set
+io.github.sergiudanstan.hardware <key> <value> --json`.
+
+## Update
+
+```bash
+omarchy plugin update io.github.sergiudanstan.hardware
+~/.config/omarchy/plugins/io.github.sergiudanstan.hardware/bin/setup.sh --check
+```
+
+If the check lists a problem (new pinned dependencies, or a Python upgrade), run `setup.sh`
+again. Then restart open Claude Code sessions, or reconnect with `/mcp`, so the MCP server
+loads the new code. If you edited files inside the plugin folder, the update refuses to
+overwrite them; `git -C ~/.config/omarchy/plugins/io.github.sergiudanstan.hardware status`
+shows which.
+
+If you run the MING example stack, re-run `examples/ming-stack/bootstrap.sh` once after
+updating to 0.2.3: it re-issues the server certificate with the key identifiers that
+Python 3.13+ requires, keeping the same CA.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The panel says "Log out and back in" | Group membership only applies to new logins. |
+| Claude has no hardware tools | Run the `claude mcp add` command from [Install](#install), then restart Claude Code. |
+| A board is plugged in but not shown | It is behind a CH340/CP210x chip: label or probe it, or set `hideUnknownSerial` to false. |
+| "arduino-cli was not found" | `sudo pacman -S arduino-cli`, or set `OMARCHY_HARDWARE_ARDUINO_CLI`. |
+| `UNCONFIRMED` | Expected: Claude must ask you first and call again with `confirm=true`. |
+| `FLASH_DISABLED` | Set `[flash] allow = true` and `sketch_roots` in `config.toml`. |
+| `PORT_BUSY` | Close the serial monitor or other program that has the port open. |
+| `TLS failed (certificate verify failed: Missing Authority Key Identifier)` | Re-issue the certificate; for the example stack, re-run `bootstrap.sh`. |
+| `unknown key 'x' in config.toml` | A typo in `config.toml`; the message suggests the key it meant. |
 
 ## Remove
 
 ```bash
 claude mcp remove omarchy-hardware
 omarchy plugin remove io.github.sergiudanstan.hardware
-rm -rf ~/.config/omarchy-hardware ~/.local/share/omarchy-hardware ~/.local/state/omarchy-hardware
 ```
 
-Optionally `sudo gpasswd -d "$USER" uucp` to give up serial access again. Nothing else
-is left behind — the plugin installs no udev rules, systemd units, or sudoers entries.
+If you installed the Slack bridge unit, also run
+`systemctl --user disable --now omarchy-hardware-slack` and delete
+`~/.config/systemd/user/omarchy-hardware-slack.service`.
+
+That leaves your data. Delete it only if you no longer need it:
+`~/.local/state/omarchy-hardware` holds the audit log and your ESP32 firmware backups, and
+`~/.config/omarchy-hardware` your config and parts list. The Python environment is in
+`~/.local/share/omarchy-hardware`.
+
+```bash
+rm -rf ~/.local/share/omarchy-hardware ~/.config/omarchy-hardware ~/.local/state/omarchy-hardware
+```
+
+Optionally `sudo gpasswd -d "$USER" uucp` to give up serial access again. The plugin
+installs no udev rules, systemd units or sudoers entries of its own.
 
 ## What it can do
 
@@ -537,14 +662,16 @@ omarchy plugin validate .
 omarchy-shell shell rescanPlugins
 ```
 
-CI runs on every push: the test suite on Python 3.11-3.13, `ruff` (including the
+CI runs on every push: the test suite on Python 3.11-3.14 and again in an Arch Linux
+container (Omarchy's Python and OpenSSL, without `USER` set), `ruff` (including the
 flake8-bandit security ruleset), `shellcheck`, `pip-audit`, and `zizmor` to audit the
-workflows. Actions are pinned to commit SHAs and dependencies are hash-pinned in
-`mcp/requirements.lock`.
+workflows; the lock files are also audited daily. Actions are pinned to commit SHAs and
+dependencies are hash-pinned in `mcp/requirements.lock`.
 
-**QML is not statically linted.** `qmllint` needs Qt plus Quickshell's type registrations,
-which a hosted runner does not have; `BoardsModel.js` is syntax-checked and `Panel.qml` is
-reviewed by hand. Said plainly rather than implied otherwise.
+**QML is not statically linted in CI.** `qmllint` needs Qt plus Quickshell's type
+registrations, which a hosted runner does not have; `BoardsModel.js` is syntax-checked and
+unit-tested, and `Panel.qml` is reviewed by hand and checked locally with
+`omarchy agent look plugin .`, which renders the widget and lists any QML errors.
 
 This project targets the [OpenSSF OSPS Baseline](https://baseline.openssf.org/) **Level 1**.
 It is not certified against any regulation, and makes no claim of NIS2 or Cyber Resilience Act
