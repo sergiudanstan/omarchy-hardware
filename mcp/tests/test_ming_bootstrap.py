@@ -89,11 +89,13 @@ def _strict_handshake(stack):
         try:
             server.wrap_socket(conn, server_side=True).close()
         except (OSError, ssl.SSLError):
-            pass
+            # The client's verdict is what the test checks; a refused handshake ends here.
+            return
 
     thread = threading.Thread(target=serve)
     thread.start()
     client = ssl.create_default_context(cafile=str(stack / "certs/ca.crt"))
+    client.minimum_version = ssl.TLSVersion.TLSv1_2
     client.verify_flags |= getattr(ssl, "VERIFY_X509_STRICT", 0)
     try:
         client.wrap_socket(socket.create_connection(("127.0.0.1", port)), server_hostname="localhost").close()
