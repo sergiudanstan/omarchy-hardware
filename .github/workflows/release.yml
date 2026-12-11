@@ -40,6 +40,12 @@ jobs:
           python -m pip install --require-hashes -r .github/requirements-ci.lock
           python -m build --sdist --wheel --outdir dist/ ./mcp
 
+      - name: Refuse to release with a known-vulnerable pin
+        # The pull request's audit can be days old by the time a tag is pushed.
+        run: |
+          pip-audit --strict --no-deps -r mcp/requirements.lock --progress-spinner off
+          pip-audit --strict --no-deps -r .github/requirements-ci.lock --progress-spinner off
+
       - name: Archive the plugin tree users actually install
         # The attested sdist/wheel are not what reaches a user: the marketplace
         # installs this repository and setup.sh runs `pip install -e` against the
