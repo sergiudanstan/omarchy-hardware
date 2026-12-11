@@ -138,3 +138,28 @@ def test_board_mcu_cli_failure_is_unknown(monkeypatch):
     monkeypatch.setattr(flash, "_arduino_cli", missing)
     assert flash.board_mcu("esp32:esp32:esp32s3") is None
     flash.board_mcu.cache_clear()
+
+
+@pytest.mark.parametrize(("connected", "detail", "family"), [
+    ("ESP32-C3", "ESP8685 (QFN28) (revision v0.4)", "ESP32-C3"),
+    ("ESP32-C2", "ESP8684H2 (QFN24) (revision v1.0)", "ESP32-C2"),
+    ("ESP32-S3", "ESP32-S3R8 (QFN56) (revision v0.2)", "ESP32-S3"),
+    ("ESP32-S2", "ESP32-S2FH4 (revision v0.0)", "ESP32-S2"),
+    ("ESP32-C6", "ESP32-C6FH4 (QFN32) (revision v0.1)", "ESP32-C6"),
+    ("ESP32", "ESP32-D0WD-V3 (revision v3.1)", "ESP32"),
+    (None, "ESP32-S3R8 (QFN56) (revision v0.2)", "ESP32-S3"),
+    (None, "ESP8685 (QFN28) (revision v0.4)", "ESP32-C3"),
+])
+def test_identity_takes_the_family_from_esptools_chip_name(connected, detail, family):
+    import subprocess
+
+    lines = [f"Connected to {connected} on /dev/ttyACM0:"] if connected else []
+    lines += [f"Chip type:          {detail}", "MAC:                34:b7:da:5a:e4:88"]
+    result = subprocess.CompletedProcess([], 0, "\n".join(lines) + "\n", "")
+    identity = espchip._identity(result)
+    assert identity["chip"] == family
+    assert identity["chip_detail"] == detail
+
+
+def test_usb_instance_is_none_for_a_port_without_a_usb_device():
+    assert espchip.usb_instance("/dev/null") is None

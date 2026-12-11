@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "BoardsModel.js" as Model
 
@@ -50,8 +50,8 @@ Panel {
   readonly property var targetRows: Model.targetRows(status.targets)
   readonly property bool auditBroken: status.checked && status.audit !== null && status.audit.ok !== true
 
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   // Foreground-tinted fills track light and dark themes. The green and orange
   // are status colors, the same role they have on Apple's system palette.

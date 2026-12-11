@@ -9,6 +9,13 @@ Identity comes from the chip's factory MAC address, read by esptool, not from
 the USB bridge: CP210x bridges often all report serial "0001". A restore writes
 only when the MAC of the connected chip equals the backup's.
 
+Identity and flash access belong to one device session. A backup is filed under
+the MAC that the read itself reported, and is discarded if that differs from the
+pre-check or the USB device re-enumerated. A restore checks the MAC with the chip
+held in its ROM bootloader (--after no-reset) and writes in the same bootloader
+session (--before no-reset): a board swapped in between is running its firmware,
+so the write cannot reach it, and a re-enumerated USB device is refused first.
+
 Backups are stored per chip MAC under the journal directory, 0600, the last KEEP
 per chip. Keying on the USB adapter would let two boards behind identical CP210x
 bridges share a folder, and pruning one would delete the other's backups. Every
@@ -30,7 +37,15 @@ from . import errors, journal
 from .errors import ToolError
 
 # The esptool runner lives in espchip; these are the pieces backup uses.
-from .espchip import _esptool, _failed, identify
+from .espchip import (
+    CONTINUE_SESSION,
+    _esptool,
+    _failed,
+    _identity,
+    identify,
+    identify_and_hold,
+    usb_instance,
+)
 
 KEEP = 3
 # A 32 MB flash at 460800 baud takes well over ten minutes to read.
@@ -69,17 +84,32 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _replaced(port: str) -> ToolError:
+    return ToolError(
+        errors.BOARD_MISMATCH,
+        f"The board on {port} changed during the operation, so nothing was stored or written.",
+        "Keep the board connected and call it again.",
+    )
+
+
 def create(port: str) -> dict[str, Any]:
-    chip = identify(port)
-    directory = _dir(chip["mac"])
-    directory.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(directory.parent, 0o700)
-    directory.mkdir(mode=0o700, exist_ok=True)
-    temp = directory / f".reading-{os.getpid()}.bin"
+    # A quick check first, so a wrong or missing chip fails before a long read.
+    expected = identify(port)
+    instance = usb_instance(port)
+    root = backups_root()
+    root.mkdir(parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    temp = root / f".reading-{os.getpid()}.bin"
     try:
         result = _esptool(port, "read-flash", "--no-progress", "0", "ALL", str(temp), timeout=READ_TIMEOUT)
         if result.returncode != 0 or not temp.is_file():
             raise _failed(result, "read the flash")
+        # The chip this image came from is the one the read session connected to.
+        chip = _identity(result)
+        if chip["mac"] != expected["mac"] or usb_instance(port) != instance:
+            raise _replaced(port)
+        directory = _dir(chip["mac"])
+        directory.mkdir(mode=0o700, exist_ok=True)
         os.chmod(temp, 0o600)
         digest = _sha256(temp)
         backup_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{digest[:12]}"
@@ -131,16 +161,23 @@ def load(backup_id: str) -> tuple[dict[str, Any], Path]:
 
 def restore(port: str, meta: dict[str, Any], image: Path,
             before_write: Callable[[], None] | None = None) -> dict[str, Any]:
-    chip = identify(port)
+    instance = usb_instance(port)
+    chip = identify_and_hold(port)
     if chip["mac"] != meta["mac"]:
         raise ToolError(
             errors.BOARD_MISMATCH,
             f"The chip on {port} is {chip['mac']}, but backup {meta['backup_id']} came from {meta['mac']}.",
             "A backup is only written back to the chip it was read from.",
         )
+    if usb_instance(port) != instance:
+        raise _replaced(port)
     if before_write is not None:
         before_write()
-    result = _esptool(port, "write-flash", "0x0", str(image), timeout=READ_TIMEOUT)
+    # Checked again after the budget and audit step, right before esptool opens the port.
+    if usb_instance(port) != instance:
+        raise _replaced(port)
+    # Same bootloader session: no reset, so only the chip just identified answers.
+    result = _esptool(port, "write-flash", "0x0", str(image), timeout=READ_TIMEOUT, options=CONTINUE_SESSION)
     if result.returncode != 0:
         raise _failed(result, "write the flash")
     return {"backup_id": meta["backup_id"], "mac": chip["mac"], "bytes": meta["bytes"]}
