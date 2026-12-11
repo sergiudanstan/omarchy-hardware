@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Firmware backup and restore keep the chip identity and the flash access in one device
+  session (marketplace review). A backup is filed under the MAC that the read itself
+  reported; a restore checks the MAC with the chip held in its ROM bootloader and writes in
+  the same session, so a board swapped in between is never written. A USB device that
+  re-enumerated is refused.
+- ESP32 chips are identified from esptool's own chip name, so ESP8685/ESP8684 packages and
+  variants such as ESP32-S3R8 or ESP32-S2FH4 work with board_probe, backups and uploads.
 - MING stack over TLS on Omarchy: `examples/ming-stack/bootstrap.sh` now writes the key
   identifiers into the server certificate. OpenSSL 4 stopped adding them by itself, and
   Python 3.13+ rejects a certificate without an Authority Key Identifier, so every TLS
@@ -26,6 +33,9 @@ All notable changes to this project are documented here. The format follows
   folder or `$HOME` can no longer replace a module inside the MCP server or the bar helpers.
 
 ### Changed
+- `board_probe` and `fingerprint_board` restart the board, so they now need `confirm=true`
+  (Claude asks first) and are no longer reachable from Slack (marketplace review).
+- The widget uses `Commons.Color` (Omarchy's Qt 6.12 QML check).
 - arduino-cli and the board cores are optional, so the panel lists them as advice instead of
   showing a permanent "setup incomplete" warning that "Run setup" could not clear.
 - `setup.sh` prints the exact `claude mcp add` command that registers the MCP server.
