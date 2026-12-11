@@ -797,17 +797,44 @@ def read_raw() -> dict | None:
             os.close(fd)
 
 
+# The keys each table understands. A misspelt key used to be ignored, so a
+# setting meant to restrict (allowed_pins, max_uploads_per_hour) silently fell
+# back to its default; now it is an error that names the key.
+KNOWN_KEYS: dict[str, frozenset[str]] = {
+    "": frozenset({"pi", "serial", "flash", "jetson", "weintek", "ming", "slack"}),
+    "pi": frozenset({"hosts", "allowed_pins", "ssh_timeout", "actuation_budget_per_min", "host_keys"}),
+    "serial": frozenset({"max_write_bytes", "write_timeout_ms", "write_budget_bytes_per_min", "allow_unknown"}),
+    "flash": frozenset({"allow", "sketch_roots", "allow_fingerprinted", "max_uploads_per_hour"}),
+    "jetson": frozenset({"hosts"}),
+}
+
+
+def _check_keys(table: dict, name: str) -> None:
+    import difflib
+
+    known = KNOWN_KEYS[name]
+    for key in table:
+        if key in known:
+            continue
+        where = f"[{name}] " if name else ""
+        close = difflib.get_close_matches(str(key), sorted(known), n=1)
+        hint = f"; did you mean {close[0]!r}?" if close else f"; known keys: {', '.join(sorted(known))}"
+        raise ConfigError(f"{where}unknown key {key!r} in {CONFIG_PATH}{hint}")
+
+
 def load() -> Config:
     raw = read_raw()
     if raw is None:
         return Config()
 
+    _check_keys(raw, "")
     pi = raw.get("pi", {})
     serial = raw.get("serial", {})
     flash = raw.get("flash", {})
     for name, section in (("pi", pi), ("serial", serial), ("flash", flash)):
         if not isinstance(section, dict):
             raise ConfigError(f"{name} must be a table")
+        _check_keys(section, name)
 
     pins = pi.get("allowed_pins", list(DEFAULT_PINS))
     if (
@@ -827,6 +854,7 @@ def load() -> Config:
     jetson = raw.get("jetson", {})
     if not isinstance(jetson, dict):
         raise ConfigError("jetson must be a table")
+    _check_keys(jetson, "jetson")
     jetson_hosts = jetson.get("hosts", [])
     if (
         not isinstance(jetson_hosts, list)
