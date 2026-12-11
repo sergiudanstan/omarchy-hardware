@@ -212,3 +212,29 @@ def test_signed_and_encrypted_session_with_pinned_certificate(monkeypatch, isola
         assert weintek_opcua_read(hmi.endpoint, "ns=2;s=Recipe")["ok"] is False
     finally:
         hmi.close()
+
+
+def test_documented_tilde_paths_and_a_pem_named_key_work(monkeypatch, isolated, tmp_path):
+    # setup.sh's template writes "~/.config/omarchy-hardware/opcua/client.key", a PEM file
+    # whose extension asyncua reads as DER; neither the tilde nor the name may break the session.
+    _certificates(tmp_path, "server", ExtendedKeyUsageOID.SERVER_AUTH)
+    _certificates(tmp_path, "client", ExtendedKeyUsageOID.CLIENT_AUTH)
+    (tmp_path / "client.pem").rename(tmp_path / "client.key")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    hmi = HmiServer(secure_dir=tmp_path)
+    try:
+        secure = OpcUaSecurity(certificate="~/client.der", private_key="~/client.key", trust_list="~/server.der")
+        _use(monkeypatch, hmi.endpoint, secure)
+        read = weintek_opcua_read(hmi.endpoint, "ns=2;s=Recipe")
+        assert read["ok"] is True, read
+    finally:
+        hmi.close()
+
+
+def test_a_missing_certificate_file_is_a_config_error(monkeypatch, isolated, tmp_path):
+    secure = OpcUaSecurity(certificate=str(tmp_path / "nope.der"), private_key=str(tmp_path / "nope.pem"),
+                           trust_list=str(tmp_path / "nope-server.der"))
+    _use(monkeypatch, "opc.tcp://127.0.0.1:4840", secure)
+    result = weintek_opcua_read("opc.tcp://127.0.0.1:4840", "ns=2;s=Recipe")
+    assert result["error"]["code"] == "CONFIG_ERROR"
+    assert "certificate" in result["error"]["message"]

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 from typing import Any
 
 from . import errors
@@ -82,6 +83,25 @@ def _render(value: Any) -> Any:
     return str(value)
 
 
+def _cert_file(path: str, setting: str):  # noqa: ANN202 - an asyncua CertProperties
+    """A certificate or key file as asyncua wants it: ~ expanded, PEM or DER by content.
+
+    asyncua guesses the format from the file name, so a PEM file named client.key
+    or hmi.crt was parsed as DER and every secure session failed with an error
+    that pointed at the HMI, not at the file.
+    """
+    from asyncua.crypto import uacrypto
+
+    expanded = os.path.expanduser(path)
+    try:
+        with open(expanded, "rb") as handle:
+            head = handle.read(64)
+    except OSError as exc:
+        raise ToolError(errors.CONFIG_ERROR, f"weintek.opcua.security.{setting} cannot be read "
+                        f"({type(exc).__name__}).", f"Check the path in {setting}.") from None
+    return uacrypto.CertProperties(expanded, extension="pem" if head.lstrip().startswith(b"-----BEGIN") else "der")
+
+
 async def _session(target: WeintekOpcUaTarget):  # noqa: ANN202 - an asyncua Client
     from asyncua import Client, ua
     from asyncua.crypto import security_policies
@@ -94,14 +114,22 @@ async def _session(target: WeintekOpcUaTarget):  # noqa: ANN202 - an asyncua Cli
             "Aes128_Sha256_RsaOaep": security_policies.SecurityPolicyAes128Sha256RsaOaep,
             "Aes256_Sha256_RsaPss": security_policies.SecurityPolicyAes256Sha256RsaPss,
         }[security.policy]
-        await client.set_security(
-            policy,
-            certificate=security.certificate,
-            private_key=security.private_key,
-            # Pinning the HMI's certificate: a channel to any other server fails.
-            server_certificate=security.trust_list,
-            mode=getattr(ua.MessageSecurityMode, security.mode),
-        )
+        try:
+            await client.set_security(
+                policy,
+                certificate=_cert_file(security.certificate, "certificate"),
+                private_key=_cert_file(security.private_key, "private_key"),
+                # Pinning the HMI's certificate: a channel to any other server fails.
+                server_certificate=_cert_file(security.trust_list, "trust_list"),
+                mode=getattr(ua.MessageSecurityMode, security.mode),
+            )
+        except ToolError:
+            raise
+        except (OSError, ValueError, TypeError) as exc:
+            raise ToolError(errors.CONFIG_ERROR, f"{_label(target)}: the certificate or key could not be "
+                            f"loaded ({type(exc).__name__}).",
+                            "Check that certificate, private_key and trust_list are the files you meant, "
+                            "in PEM or DER form, and that the key matches the certificate.") from None
     if security.username:
         client.set_user(security.username)
         client.set_password(read_secret(security.password_env, security.password_file, _label(target)) or "")

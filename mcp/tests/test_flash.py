@@ -6,7 +6,9 @@ sketch, board and expiry it was minted for.
 """
 
 import json
+import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -353,3 +355,20 @@ def test_fqbn_must_look_like_an_fqbn(fqbn):
 )
 def test_real_fqbns_are_accepted(fqbn):
     assert flash.check_fqbn(fqbn) == fqbn
+
+
+def test_a_failed_compile_reports_the_compilers_errors(monkeypatch, tmp_path):
+    # arduino-cli 1.5.1 with --format json: stderr is empty, stdout is JSON whose
+    # tail is build properties. The hint must carry the compiler's errors.
+    recorded = (Path(__file__).parent / "fixtures" / "arduino-cli-1.5.1-compile-error.json").read_text()
+    sketch = tmp_path / "badsketch"
+    sketch.mkdir()
+    (sketch / "badsketch.ino").write_text("void setup() {}\n")
+    failed = subprocess.CompletedProcess([], 1, recorded, "")
+    monkeypatch.setattr(flash, "_arduino_cli", lambda args, timeout=300: failed)
+    result = flash.compile_sketch(str(sketch), "arduino:avr:uno", roots=(str(tmp_path),))
+    hint = result["error"]["hint"]
+    assert result["ok"] is False
+    assert "badsketch.ino:1:16: 'undefined_call' was not declared in this scope" in hint
+    assert "expected primary-expression" in hint
+    assert "build_properties" not in hint and "compiler.path" not in hint

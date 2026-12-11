@@ -86,14 +86,16 @@ def _read_head(path: Path) -> str:
     """Recover the chain head from disk so a restart continues the same chain."""
     head = GENESIS
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                stripped = line.strip()
+        # Bytes, decoded per line: one damaged byte must not make every audited
+        # tool fail with a UnicodeDecodeError.
+        with path.open("rb") as handle:
+            for raw in handle:
+                stripped = raw.strip()
                 if not stripped:
                     continue
                 try:
-                    head = json.loads(stripped)["hash"]
-                except (ValueError, KeyError, TypeError):
+                    head = json.loads(stripped.decode("utf-8"))["hash"]
+                except (ValueError, KeyError, TypeError, RecursionError):
                     # A truncated or edited tail must not silently restart the
                     # chain: keep the last good hash so verify() still reports
                     # the damage rather than accepting a fresh genesis.
@@ -110,18 +112,24 @@ def record(event: str, **fields: Any) -> str:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(STATE_DIR, 0o700)
 
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        # Read access too: the last byte is checked before appending.
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "ab+") as handle:
             os.chmod(path, 0o600)
             # Held until the file is closed: another server process appending
             # between our read of the head and our write would fork the chain.
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
 
+            size = os.fstat(handle.fileno()).st_size
+            if size and os.pread(handle.fileno(), 1, size - 1) != b"\n":
+                # A write cut off mid-line (power loss, full disk) would otherwise
+                # glue this record onto the broken one and hide it from verify().
+                handle.write(b"\n")
             previous = _chain.tail(path, os.fstat(handle.fileno()))
             payload = {"at": time.time(), "event": event, "pid": os.getpid(), "prev": previous, **fields}
             digest = _line_hash(previous, json.dumps(payload, **_DUMP))
 
-            handle.write(json.dumps({**payload, "hash": digest}, **_DUMP) + "\n")
+            handle.write((json.dumps({**payload, "hash": digest}, **_DUMP) + "\n").encode("utf-8"))
             handle.flush()
             os.fsync(handle.fileno())
             _chain.advance(path, digest, os.fstat(handle.fileno()))
@@ -142,6 +150,13 @@ def require(event: str, action: str, **fields: Any) -> None:
             errors.AUDIT_LOG_FAILED,
             f"Refusing to {action} because the audit log is unavailable.",
             f"Fix permissions for {log_path()} and try again.",
+        ) from exc
+    except ValueError as exc:
+        raise ToolError(
+            errors.AUDIT_LOG_FAILED,
+            f"Refusing to {action} because the audit log cannot be read.",
+            f"Run audit_status to see the damaged record, then move {log_path()} aside "
+            "(keep it as evidence) so a new log starts.",
         ) from exc
 
 

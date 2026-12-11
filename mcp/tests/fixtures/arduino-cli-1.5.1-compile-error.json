@@ -1,0 +1,53 @@
+{
+ "compiler_out": "",
+ "compiler_err": "/sketches/badsketch/badsketch.ino: In function 'void setup()':\n/sketches/badsketch/badsketch.ino:1:16: error: 'undefined_call' was not declared in this scope\n void setup() { undefined_call(); }\n                ^~~~~~~~~~~~~~\n/sketches/badsketch/badsketch.ino: In function 'void loop()':\n/sketches/badsketch/badsketch.ino:2:23: error: expected primary-expression before ';' token\n void loop() { int x = ; }\n                       ^\n",
+ "builder_result": {
+  "build_path": "/home/user/.cache/arduino/sketches/186FE10293F4C2F49157F74654AB4730",
+  "board_platform": {
+   "id": "arduino:avr",
+   "version": "1.8.8",
+   "install_dir": "/home/user/.arduino15/packages/arduino/hardware/avr/1.8.8"
+  },
+  "build_platform": {
+   "id": "arduino:avr",
+   "version": "1.8.8",
+   "install_dir": "/home/user/.arduino15/packages/arduino/hardware/avr/1.8.8"
+  },
+  "build_properties": [
+   "_id=uno",
+   "archive_file_path=/home/user/.cache/arduino/sketches/186FE10293F4C2F49157F74654AB4730/{archive_file}",
+   "bootloader.extended_fuses=0xFD"
+  ],
+  "diagnostics": [
+   {
+    "severity": "ERROR",
+    "message": "'undefined_call' was not declared in this scope\n void setup() { undefined_call(); }\n                ^~~~~~~~~~~~~~",
+    "file": "/sketches/badsketch/badsketch.ino",
+    "line": 1,
+    "column": 16,
+    "context": [
+     {
+      "message": "In function 'void setup()':",
+      "file": "/sketches/badsketch/badsketch.ino"
+     }
+    ]
+   },
+   {
+    "severity": "ERROR",
+    "message": "expected primary-expression before ';' token\n void loop() { int x = ; }\n                       ^",
+    "file": "/sketches/badsketch/badsketch.ino",
+    "line": 2,
+    "column": 23,
+    "context": [
+     {
+      "message": "In function 'void loop()':",
+      "file": "/sketches/badsketch/badsketch.ino"
+     }
+    ]
+   }
+  ]
+ },
+ "upload_result": {},
+ "success": false,
+ "error": "Error during build: exit status 1"
+}

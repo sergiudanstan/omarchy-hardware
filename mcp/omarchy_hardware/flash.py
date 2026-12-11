@@ -302,6 +302,31 @@ def list_fqbns(filter_text: str | None = None) -> list[dict[str, Any]]:
     return entries
 
 
+def _compile_failure(result: subprocess.CompletedProcess) -> str:
+    """The compiler's own errors. With --format json arduino-cli prints nothing on
+    stderr; the tail of stdout would be build properties, not the error."""
+    try:
+        payload = json.loads(result.stdout or "")
+    except (json.JSONDecodeError, TypeError):
+        payload = None
+    if not isinstance(payload, dict):
+        # Not JSON: a usage error, or an arduino-cli that ignored --format json.
+        return _tail(result.stderr or result.stdout, 30)
+    parts = []
+    diagnostics = (payload.get("builder_result") or {}).get("diagnostics") or []
+    for item in diagnostics[:5]:
+        if isinstance(item, dict) and str(item.get("severity", "")).upper() == "ERROR":
+            where = f"{os.path.basename(str(item.get('file') or ''))}:{item.get('line')}:{item.get('column')}"
+            first = str(item.get("message") or "").splitlines()[0] if item.get("message") else ""
+            parts.append(f"{where}: {first}")
+    compiler_err = _tail(str(payload.get("compiler_err") or ""), 40)
+    if compiler_err:
+        parts.append(compiler_err)
+    if not parts and payload.get("error"):
+        parts.append(str(payload["error"]))
+    return "\n".join(parts) or _tail(result.stderr or result.stdout, 30)
+
+
 def compile_sketch(
     sketch_dir: str,
     fqbn: str,
@@ -319,7 +344,7 @@ def compile_sketch(
             "error": {
                 "code": errors.SERIAL_ERROR,
                 "message": "Compilation failed.",
-                "hint": _tail(result.stderr or result.stdout, 30),
+                "hint": _compile_failure(result),
             },
         }
 

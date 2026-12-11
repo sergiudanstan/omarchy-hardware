@@ -152,12 +152,40 @@ def test_session_restore_failure_is_reported_not_swallowed(monkeypatch):
         raise ToolError("SERIAL_ERROR", f"Could not open {port}")
 
     monkeypatch.setattr(server.sessions, "open", boom)
+    monkeypatch.setattr(server, "SESSION_RESTORE_SECONDS", 0.0)
 
     result = server.upload_sketch(SKETCH, PORT, FQBN, "token", confirm=True)
 
     assert result["ok"] is True
     assert result["session_restored"] is False
     assert result["session_restore_error"]["code"] == "SERIAL_ERROR"
+
+
+def test_session_restore_waits_for_a_board_that_reenumerates(monkeypatch):
+    class OpenSession:
+        baud = 115200
+
+    class Reopened:
+        session_id = "new"
+
+    _patch_board(monkeypatch, [UNO])
+    monkeypatch.setattr(server.sessions, "by_port", lambda port: OpenSession())
+    monkeypatch.setattr(server.sessions, "close_port", lambda port: True)
+    attempts = []
+
+    def comes_back(port, baud, **_kwargs):
+        attempts.append(port)
+        if len(attempts) < 3:  # the tty is gone for a moment after flashing
+            raise ToolError("SERIAL_ERROR", f"Could not open {port}")
+        return Reopened()
+
+    monkeypatch.setattr(server.sessions, "open", comes_back)
+    monkeypatch.setattr(server.time, "sleep", lambda seconds: None)
+
+    result = server.upload_sketch(SKETCH, PORT, FQBN, "token", confirm=True)
+
+    assert result["session_restored"] is True and result["session_id"] == "new"
+    assert len(attempts) == 3
 
 
 def test_rate_limit_leaves_the_open_session_alone(monkeypatch):
@@ -211,3 +239,26 @@ def test_upload_preflight_rejects_ambiguous_microbit(monkeypatch):
 
     assert result["ok"] is False
     assert result["error"]["code"] == "UNKNOWN_BOARD"
+
+
+def test_refuses_a_port_another_process_holds(monkeypatch):
+    held = {**UNO, "holder_pids": [4242]}
+    _patch_board(monkeypatch, [held])
+    monkeypatch.setattr(server.boards, "still_holding", lambda device, pids: [4242])
+    charged = []
+    monkeypatch.setattr(server, "_flash_budget_for", lambda config: charged.append(config))
+
+    result = server.upload_sketch(SKETCH, PORT, FQBN, "token", confirm=True)
+
+    assert result["error"]["code"] == "PORT_BUSY"
+    assert charged == [], "refused before the flash budget"
+
+
+def test_a_holder_that_already_let_go_does_not_block_the_upload(monkeypatch):
+    held = {**UNO, "holder_pids": [4242]}
+    _patch_board(monkeypatch, [held])
+    monkeypatch.setattr(server.boards, "still_holding", lambda device, pids: [])
+
+    result = server.upload_sketch(SKETCH, PORT, FQBN, "token", confirm=True)
+
+    assert result.get("error", {}).get("code") != "PORT_BUSY"
