@@ -61,7 +61,7 @@ BOOTSEL), Adafruit Feather, Seeed XIAO (SAMD21, RP2040 and the nRF52840 board),
 and STM32 Nucleo, named from its ST-LINK drive label. Teensy is named only
 generically as a PJRC vendor and the micro:bit only as "BBC micro:bit (version
 not identified)"; Blue Pill, M5Stack, other nRF52 boards and Waveshare boards
-are not identified. A board remains unidentified and non-flashable when its
+lack model-specific USB identification. A board remains unidentified and non-flashable when its
 VID/PID/profile is not recognized.
 
 USB serial on the Omarchy machine. Flash goes through `arduino-cli` and
@@ -97,6 +97,11 @@ refuses unidentified boards.
 Arduino Uno: validated 2026-09-16, see
 [`hardware-validation.md`](hardware-validation.md). Unplug/reconnect and
 disconnected-port uploads were not part of that run.
+
+Waveshare ESP32-C3-LCD-0.71: [physically validated with Codex on 2026-12-14](hardware-validation.md#waveshare-esp32-c3-lcd-071--2026-12-14).
+It uses the generic ESP32 native-USB identity and an explicit ESP32-C3 FQBN.
+Firmware backup, Arduino flashing, USB serial, and the onboard LCD worked in
+that session.
 
 CH340/CP210x clones without an exact VID/PID match stay unidentified and
 cannot be flashed. The opt-in `[flash] allow_fingerprinted = true` lets a
