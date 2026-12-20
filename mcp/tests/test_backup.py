@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+from contextlib import suppress
 
 import pytest
 
@@ -46,10 +47,9 @@ def esp_pty():
         yield master_fd, os.ttyname(slave_fd)
     finally:
         for fd in (master_fd, slave_fd):
-            try:
+            # The hangup test closes master_fd early before fixture teardown.
+            with suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
 
 
 @pytest.fixture
