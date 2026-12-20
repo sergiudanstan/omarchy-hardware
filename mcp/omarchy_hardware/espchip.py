@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import os
 import re
+import select
+import stat
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -49,9 +54,12 @@ def esptool_path() -> str:
 
 
 def _esptool(port: str, *args: str, timeout: int = 60, options: tuple[str, ...] = ("--baud", BAUD),
-             ) -> subprocess.CompletedProcess:
+             pass_fds: tuple[int, ...] = ()) -> subprocess.CompletedProcess:
+    argv = [esptool_path(), "--port", port, *options, *args]
     try:
-        return flash.run_group([esptool_path(), "--port", port, *options, *args], timeout)
+        if pass_fds:
+            return flash.run_group(argv, timeout, pass_fds=pass_fds)
+        return flash.run_group(argv, timeout)
     except (subprocess.TimeoutExpired, OSError) as exc:
         raise ToolError(errors.SERIAL_ERROR, "esptool failed or timed out.",
                         "Hold BOOT while it connects, then retry.") from exc
@@ -105,9 +113,62 @@ HOLD_IN_BOOTLOADER = ("--baud", "115200", "--no-stub", "--after", "no-reset")
 CONTINUE_SESSION = ("--baud", BAUD, "--before", "no-reset")
 
 
-def identify_and_hold(port: str) -> dict[str, str]:
+@dataclass(frozen=True)
+class PinnedPort:
+    """A serial port held open by file descriptor across identify and write."""
+
+    port: str
+    fd: int
+    rdev: int
+    instance: tuple[str, str | None, str | None] | None
+
+    @property
+    def fd_path(self) -> str:
+        return f"/dev/fd/{self.fd}"
+
+    def is_alive(self) -> bool:
+        """True only while this open tty has not hung up and still matches the same device."""
+        poller = select.poll()
+        poller.register(self.fd, select.POLLERR | select.POLLHUP)
+        if any(ev & (select.POLLHUP | select.POLLERR | select.POLLNVAL) for _, ev in poller.poll(0)):
+            return False
+        if usb_instance(self.port) != self.instance:
+            return False
+        try:
+            return os.stat(self.port).st_rdev == self.rdev
+        except OSError:
+            return False
+
+
+@contextmanager
+def open_pinned(port: str) -> Iterator[PinnedPort]:
+    """Open `port` once and keep the file descriptor pinned for the whole restore.
+
+    While this descriptor stays open, the kernel cannot reassign the tty minor
+    number (/dev/ttyUSB0, /dev/ttyACM0) to a newly connected board. Passing
+    /dev/fd/<fd> via pass_fds binds each esptool invocation directly to this
+    open tty instance rather than resolving the pathname again; if the device
+    disconnects, the tty hangs up and the descriptor can never reach another board.
+    """
+    flags = os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(port, flags)
+    except OSError as exc:
+        raise ToolError(errors.SERIAL_ERROR, f"Could not open {port}.",
+                        "Check that the board is connected and retry.") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISCHR(st.st_mode):
+            raise ToolError(errors.SERIAL_ERROR, f"{port} is not a serial character device.")
+        yield PinnedPort(port=port, fd=fd, rdev=st.st_rdev, instance=usb_instance(port))
+    finally:
+        os.close(fd)
+
+
+def identify_and_hold(port: str, *, pass_fds: tuple[int, ...] = (), usb_jtag: bool = False) -> dict[str, str]:
     """identify(), then keep the chip in its ROM bootloader for a run with CONTINUE_SESSION."""
-    return _identity(_esptool(port, "read-mac", options=HOLD_IN_BOOTLOADER))
+    options = ("--before", "usb-reset", *HOLD_IN_BOOTLOADER) if usb_jtag else HOLD_IN_BOOTLOADER
+    return _identity(_esptool(port, "read-mac", options=options, pass_fds=pass_fds))
 
 
 def usb_instance(port: str) -> tuple[str, str | None, str | None] | None:

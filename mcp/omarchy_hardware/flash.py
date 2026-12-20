@@ -73,6 +73,7 @@ def check_fqbn(fqbn: str) -> str:
 
 def run_group(
     argv: list[str], timeout: float, *, input: str | None = None, cwd: Path | None = None,
+    pass_fds: tuple[int, ...] = (),
 ) -> subprocess.CompletedProcess:
     """subprocess.run, but a timeout kills the whole process group.
 
@@ -84,6 +85,7 @@ def run_group(
     with subprocess.Popen(  # noqa: S603
         argv, stdin=subprocess.PIPE if input is not None else None,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, cwd=cwd,
+        pass_fds=pass_fds,
     ) as process:
         try:
             stdout, stderr = process.communicate(input=input, timeout=timeout)
