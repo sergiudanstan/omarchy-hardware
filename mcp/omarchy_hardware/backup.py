@@ -11,10 +11,12 @@ only when the MAC of the connected chip equals the backup's.
 
 Identity and flash access belong to one device session. A backup is filed under
 the MAC that the read itself reported, and is discarded if that differs from the
-pre-check or the USB device re-enumerated. A restore checks the MAC with the chip
-held in its ROM bootloader (--after no-reset) and writes in the same bootloader
-session (--before no-reset): a board swapped in between is running its firmware,
-so the write cannot reach it, and a re-enumerated USB device is refused first.
+pre-check or the USB device re-enumerated. A restore opens the tty once and
+keeps that file descriptor pinned across both the MAC check (--after no-reset)
+and the write (--before no-reset) via /dev/fd/<fd>: the kernel cannot reassign
+the tty while it is held open, a disconnect hangs up the descriptor so the
+write cannot reach another board, and a chip swapped behind the same bridge is
+running its firmware and cannot sync without a reset.
 
 Backups are stored per chip MAC under the journal directory, 0600, the last KEEP
 per chip. Keying on the USB adapter would let two boards behind identical CP210x
@@ -44,6 +46,7 @@ from .espchip import (
     _identity,
     identify,
     identify_and_hold,
+    open_pinned,
     usb_instance,
 )
 
@@ -160,24 +163,29 @@ def load(backup_id: str) -> tuple[dict[str, Any], Path]:
 
 
 def restore(port: str, meta: dict[str, Any], image: Path,
-            before_write: Callable[[], None] | None = None) -> dict[str, Any]:
-    instance = usb_instance(port)
-    chip = identify_and_hold(port)
-    if chip["mac"] != meta["mac"]:
-        raise ToolError(
-            errors.BOARD_MISMATCH,
-            f"The chip on {port} is {chip['mac']}, but backup {meta['backup_id']} came from {meta['mac']}.",
-            "A backup is only written back to the chip it was read from.",
+            before_write: Callable[[], None] | None = None,
+            *, usb_jtag: bool = False) -> dict[str, Any]:
+    with open_pinned(port) as pinned:
+        chip = identify_and_hold(pinned.fd_path, pass_fds=(pinned.fd,), usb_jtag=usb_jtag)
+        if chip["mac"] != meta["mac"]:
+            raise ToolError(
+                errors.BOARD_MISMATCH,
+                f"The chip on {port} is {chip['mac']}, but backup {meta['backup_id']} came from {meta['mac']}.",
+                "A backup is only written back to the chip it was read from.",
+            )
+        if not pinned.is_alive():
+            raise _replaced(port)
+        if before_write is not None:
+            before_write()
+        # Checked again after the budget and audit step, right before esptool writes.
+        if not pinned.is_alive():
+            raise _replaced(port)
+        # Same open device descriptor (/dev/fd/<fd>) and same ROM bootloader session:
+        # no pathname re-open and no reset, so only the verified chip can answer.
+        result = _esptool(
+            pinned.fd_path, "write-flash", "0x0", str(image),
+            timeout=READ_TIMEOUT, options=CONTINUE_SESSION, pass_fds=(pinned.fd,),
         )
-    if usb_instance(port) != instance:
-        raise _replaced(port)
-    if before_write is not None:
-        before_write()
-    # Checked again after the budget and audit step, right before esptool opens the port.
-    if usb_instance(port) != instance:
-        raise _replaced(port)
-    # Same bootloader session: no reset, so only the chip just identified answers.
-    result = _esptool(port, "write-flash", "0x0", str(image), timeout=READ_TIMEOUT, options=CONTINUE_SESSION)
-    if result.returncode != 0:
-        raise _failed(result, "write the flash")
+        if result.returncode != 0:
+            raise _failed(result, "write the flash")
     return {"backup_id": meta["backup_id"], "mac": chip["mac"], "bytes": meta["bytes"]}

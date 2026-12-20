@@ -718,8 +718,12 @@ def firmware_restore(port: str, backup_id: str, confirm: bool = False) -> dict[s
         audit.require("firmware_restore_started", "restore this board's flash", port=board["port"],
                       backup_id=backup_id, mac=meta["mac"], sha256=meta["sha256"])
 
+    usb_jtag = (board.get("vid") or "").lower() == "303a" and (board.get("pid") or "").lower() == "1001"
     try:
-        result = backup.restore(board["port"], meta, image, before_write=before_write)
+        if usb_jtag:
+            result = backup.restore(board["port"], meta, image, before_write=before_write, usb_jtag=True)
+        else:
+            result = backup.restore(board["port"], meta, image, before_write=before_write)
     except ToolError as exc:
         _note_outcome("firmware_restore_failed", port=board["port"], backup_id=backup_id, code=exc.code)
         raise

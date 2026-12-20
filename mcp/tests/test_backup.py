@@ -1,5 +1,7 @@
 import json
+import os
 import stat
+from contextlib import suppress
 
 import pytest
 
@@ -10,15 +12,21 @@ ESP = {"port": "/dev/ttyUSB0", "vid": "10c4", "pid": "ea60", "serial": "0001", "
        "friendly_name": "Silicon Labs CP210x", "suggested_fqbn": None, "busy": False}
 FAKE_ESPTOOL = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG"
+port=""
 while :; do
   case "$1" in
-    --port|--baud|--before|--after) shift; shift;;
+    --port) port="$2"; shift; shift;;
+    --baud|--before|--after) shift; shift;;
     --no-stub) shift;;
     *) break;;
   esac
 done
+# Verify an inherited /dev/fd/<N> port is actually open in this child process.
+case "$port" in
+  /dev/fd/*) [ -c "$port" ] || exit 3;;
+esac
 # esptool v5 prints this on connecting, before every command.
-echo "Connected to ESP32 on /dev/ttyUSB0:"
+echo "Connected to ESP32 on $port:"
 echo "Chip type:          ESP32-D0WD-V3 (revision v3.1)"
 mac=$FAKE_MAC
 [ "$1" = read-flash ] && mac=${READ_MAC:-$FAKE_MAC}
@@ -33,7 +41,21 @@ esac
 
 
 @pytest.fixture
-def esp(tmp_path, monkeypatch):
+def esp_pty():
+    master_fd, slave_fd = os.openpty()
+    try:
+        yield master_fd, os.ttyname(slave_fd)
+    finally:
+        for fd in (master_fd, slave_fd):
+            # The hangup test closes master_fd early before fixture teardown.
+            with suppress(OSError):
+                os.close(fd)
+
+
+@pytest.fixture
+def esp(tmp_path, monkeypatch, esp_pty):
+    _, pty_port = esp_pty
+    board = {**ESP, "port": pty_port}
     tool = tmp_path / "esptool"
     tool.write_text(FAKE_ESPTOOL)
     tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
@@ -44,22 +66,23 @@ def esp(tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "STATE_DIR", tmp_path / "state")
     audit._chain.reset()
     monkeypatch.setattr(server, "_flash_budget", None)
-    monkeypatch.setattr(server.policy, "resolve_port", lambda port: ESP["port"])
+    monkeypatch.setattr(server.policy, "resolve_port", lambda port: pty_port)
     monkeypatch.setattr(server.policy, "check_readable", lambda port: None)
-    monkeypatch.setattr(server, "enumerate_boards", lambda: [ESP])
+    monkeypatch.setattr(server, "enumerate_boards", lambda: [board])
     cache = fingerprint.Cache()
-    cache.store(ESP, fingerprint.analyse(b"ets Jun  8 2016 00:22:57\r\n"))
+    cache.store(board, fingerprint.analyse(b"ets Jun  8 2016 00:22:57\r\n"))
     monkeypatch.setattr(server, "fingerprints", cache)
     monkeypatch.setattr(server, "_config", lambda: Config(allow_flash=True, sketch_roots=("/s",)))
     return tmp_path
 
 
-def test_backup_reads_the_whole_flash_privately(esp):
+def test_backup_reads_the_whole_flash_privately(esp, esp_pty):
+    _, pty_port = esp_pty
     result = server.firmware_backup("/dev/ttyUSB0")
     assert result["ok"] is True
     assert result["mac"] == "24:0a:c4:aa:bb:cc" and result["chip"] == "ESP32" and result["bytes"] == 4096
     calls = (esp / "calls.log").read_text().splitlines()
-    assert calls[0].startswith("--port /dev/ttyUSB0 --baud 460800 read-mac")
+    assert calls[0].startswith(f"--port {pty_port} --baud 460800 read-mac")
     assert " read-flash --no-progress 0 ALL " in calls[1]
     [image] = list(backup.backups_root().glob("*/*.bin"))
     assert stat.S_IMODE(image.stat().st_mode) == 0o600
@@ -120,14 +143,16 @@ def test_restore_respects_flash_settings(esp, monkeypatch):
     assert again["error"]["code"] == errors.RATE_LIMITED
 
 
-def test_non_esp_boards_and_busy_ports_are_refused(esp, monkeypatch):
-    uno = {**ESP, "board_type": "arduino_uno", "suggested_fqbn": "arduino:avr:uno", "vid": "2341", "pid": "0043"}
+def test_non_esp_boards_and_busy_ports_are_refused(esp, esp_pty, monkeypatch):
+    _, pty_port = esp_pty
+    uno = {**ESP, "port": pty_port, "board_type": "arduino_uno", "suggested_fqbn": "arduino:avr:uno",
+           "vid": "2341", "pid": "0043"}
     monkeypatch.setattr(server, "enumerate_boards", lambda: [uno])
     monkeypatch.setattr(server, "fingerprints", fingerprint.Cache())
     assert server.firmware_backup("/dev/ttyUSB0")["error"]["code"] == errors.UNSUPPORTED_OPERATION
     assert not (esp / "calls.log").exists(), "esptool never ran against a non-ESP board"
 
-    native = {**ESP, "vid": "303a", "pid": "1001",
+    native = {**ESP, "port": pty_port, "vid": "303a", "pid": "1001",
               "board_type": "esp32_native_usb", "suggested_fqbn": None}
     monkeypatch.setattr(server, "enumerate_boards", lambda: [native])
     class Live:
@@ -223,8 +248,11 @@ def test_restore_identifies_and_writes_in_one_bootloader_session(esp, monkeypatc
     (esp / "calls.log").write_text("")
     assert server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)["ok"] is True
     identify, write = (esp / "calls.log").read_text().splitlines()
-    # The check leaves the chip in its ROM bootloader; the write continues without a reset,
-    # so a board plugged in between (running its firmware) cannot be reached.
+    # Both calls operate on the same pinned /dev/fd/<N> descriptor (never re-resolving
+    # the tty path) and keep the chip in its ROM bootloader without a reset between them.
+    id_port = identify.split()[1]
+    wr_port = write.split()[1]
+    assert id_port.startswith("/dev/fd/") and id_port == wr_port
     assert "--no-stub --after no-reset read-mac" in identify and "--baud 115200" in identify
     assert "--before no-reset write-flash 0x0 " in write
 
@@ -232,9 +260,36 @@ def test_restore_identifies_and_writes_in_one_bootloader_session(esp, monkeypatc
 def test_restore_refuses_when_the_usb_device_reenumerated_before_the_write(esp, monkeypatch):
     made = server.firmware_backup("/dev/ttyUSB0")
     instances = iter([("1-2", "1", "7"), ("1-2", "1", "9")])
-    monkeypatch.setattr(backup, "usb_instance", lambda port: next(instances))
+    monkeypatch.setattr(espchip, "usb_instance", lambda port: next(instances))
     result = server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)
     assert result["error"]["code"] == errors.BOARD_MISMATCH
     assert not (esp / "flashed.bin").exists()
     events = [json.loads(line)["event"] for line in audit.log_path().read_text().splitlines()]
     assert "firmware_restore_started" not in events, "refused before the budget and the audit record"
+
+
+def test_restore_refuses_when_the_pinned_tty_hangs_up_before_the_write(esp, esp_pty):
+    master_fd, pty_port = esp_pty
+    made = server.firmware_backup("/dev/ttyUSB0")
+    meta, image = backup.load(made["backup_id"])
+
+    def disconnect_board() -> None:
+        os.close(master_fd)
+
+    with pytest.raises(errors.ToolError) as caught:
+        backup.restore(pty_port, meta, image, before_write=disconnect_board)
+    assert caught.value.code == errors.BOARD_MISMATCH
+    assert not (esp / "flashed.bin").exists()
+
+
+def test_restore_uses_usb_reset_for_native_usb_jtag_on_pinned_fd(esp, esp_pty, monkeypatch):
+    _, pty_port = esp_pty
+    made = server.firmware_backup("/dev/ttyUSB0")
+    native = {**ESP, "port": pty_port, "vid": "303a", "pid": "1001",
+              "board_type": "esp32_native_usb", "suggested_fqbn": None}
+    monkeypatch.setattr(server, "enumerate_boards", lambda: [native])
+    (esp / "calls.log").write_text("")
+    assert server.firmware_restore("/dev/ttyUSB0", made["backup_id"], confirm=True)["ok"] is True
+    identify, write = (esp / "calls.log").read_text().splitlines()
+    assert "--before usb-reset --baud 115200 --no-stub --after no-reset read-mac" in identify
+    assert "--before no-reset write-flash 0x0 " in write
