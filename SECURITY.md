@@ -8,7 +8,8 @@ worth stating explicitly rather than leaving implicit.
 
 | Version | Supported |
 |---|---|
-| 0.1.x | ✅ Current |
+| 0.2.x | ✅ Current |
+| 0.1.x | ❌ Update to 0.2.x |
 
 This is a young project with a single maintainer. Only the latest release receives fixes;
 there are no backports.

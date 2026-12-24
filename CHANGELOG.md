@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-24
+
+Fixes from a full review of 0.2.2 on current Omarchy (4.6, Python 3.14, OpenSSL 4), and
+the two findings of the plugin marketplace's review. See the README's new "Using it",
+"Update" and "Troubleshooting" sections. MING users: re-run `bootstrap.sh` once.
+
 ### Fixed
 - A failed `compile_sketch` shows the compiler's errors; it used to show the end of
   arduino-cli's JSON, which is build properties.
@@ -72,6 +78,11 @@ All notable changes to this project are documented here. The format follows
 - `setup.sh` prints the exact `claude mcp add` command that registers the MCP server.
 - CI: the `filelock` CVEs in the CI lock are fixed, Python 3.14 gates merges, and the suite
   also runs in an Arch Linux container without `USER`, matching Omarchy.
+
+- MING example images updated to Grafana 13.4.0, InfluxDB 2.10.3 and Node-RED 5.0.12-24, pinned by digest.
+- Claude Code Action updated to 1.0.298, pinned by commit.
+- Documented the maintainer's December 14 Waveshare ESP32-C3 LCD validation and clarified the limits of device identification.
+- Added a README navigation panel for installation, capabilities, verification and security.
 
 ## [0.2.2] - 2026-11-26
 
