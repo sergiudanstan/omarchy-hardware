@@ -6,6 +6,27 @@ stand in for this file: they never open a real `/dev/ttyACM*` or SSH to a Pi.
 Fill a row only after running the command on the named hardware. Empty cells mean
 the check has not been done. Do not invent results.
 
+## Waveshare ESP32-C3-LCD-0.71 — 2026-12-14
+
+Codex tested a physical [Waveshare ESP32-C3-LCD-0.71](https://docs.waveshare.com/ESP32-C3-LCD-0.71)
+through the Omarchy Hardware MCP tools at Sergiu-Dan Stan's request. The board
+has a 160 × 160 round GC9D01 LCD.
+
+| Check | MCP tools | Observed result |
+|---|---|---|
+| USB discovery | `list_boards`, `describe_board` | Espressif USB JTAG/serial debug unit, USB ID `303a:1001`, appeared as `ESP32 (native USB)` at `/dev/ttyACM0`. The operator supplied the Waveshare model. |
+| Original firmware backup | `firmware_backup` | Reported `ESP32-C3` and saved all 4,194,304 bytes of flash before the first upload. |
+| Build and flash | `compile_sketch`, `upload_sketch` | BMW roundel, Hyundai emblem, and analog clock sketches compiled and flashed with hash verification. FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio`, Espressif Arduino core 3.3.12. |
+| LCD color | `serial_expect` and operator observation | The initial BMW blue appeared beige. With the panel's inversion disabled to match Waveshare's example, the operator confirmed the blue looked right. The subsequent sketches reused that setting. |
+| USB serial and clock | `serial_open`, `serial_write`, `serial_expect`, `serial_close` | At 115200 baud the board accepted a Unix timestamp and reported consecutive display updates in Bucharest local time. The serial session was closed and the board was left running the clock. |
+
+Selected serial output from the clock check:
+
+```jsonl
+{"fw":"waveshare-analog-clock","lcd":"frame_sent","local":"20:53:30"}
+{"fw":"waveshare-analog-clock","lcd":"frame_sent","local":"20:53:31"}
+```
+
 ## Pending: LilyGO T-QT Pro (ESP32-S3, native USB)
 
 To run when the board is next plugged in. **None of this has been run yet**, so

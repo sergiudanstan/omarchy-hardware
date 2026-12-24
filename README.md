@@ -11,6 +11,13 @@ Omarchy ships no serial support and no MCP servers, so this adds both:
   compiling and flashing sketches, driving Raspberry Pi GPIO pins over SSH, and
   querying the [support matrix](docs/support-matrix.md).
 
+[![Release](https://img.shields.io/github/v/release/sergiudanstan/omarchy-hardware)](https://github.com/sergiudanstan/omarchy-hardware/releases)
+[![License](https://img.shields.io/github/license/sergiudanstan/omarchy-hardware)](LICENSE)
+
+**Start here:** [Install](#install) · [Using it](#using-it) · [Support matrix](docs/support-matrix.md) · [Hardware validation](docs/hardware-validation.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+![Omarchy Hardware plugin preview](preview.png)
+
 ## Requirements
 
 | Dependency | Needed for | Installed by |
@@ -639,8 +646,9 @@ Arduino Uno (v0.1.5) and on the local MING stack (`main` at `ad45528`). Full tab
 
 Earlier runs (2026-09-16, 2026-09-21) are in [docs/hardware-validation.md](docs/hardware-validation.md).
 
-**Not yet verified against physical hardware:** unplug/reconnect, uploads to other board
-families (ESP32, Pico, STM32), and Raspberry Pi GPIO against a real Pi. The MING tools have run end to end
+**Additional recorded validation:** the [Waveshare ESP32-C3-LCD-0.71 session](docs/hardware-validation.md#waveshare-esp32-c3-lcd-071--2026-12-14) on 2026-12-14 documented backup, compiling, flashing, USB serial and LCD operation. It is a historical session, not a new test of this release.
+
+**Not yet verified against physical hardware:** unplug/reconnect, uploads to Pico or STM32 boards, and Raspberry Pi GPIO against a real Pi. Other ESP32 models should not be assumed validated by the Waveshare session. The MING tools have run end to end
 against `examples/ming-stack` on x86_64, but not yet against a stack on a Pi. Treat those as experimental and
 report what breaks. Online simulators cannot stand in here — they never expose a local
 `/dev/ttyACM*`, and a `socat` pseudo-terminal is correctly refused by the allowlist.
