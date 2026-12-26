@@ -53,10 +53,24 @@ Selected serial output from the clock check:
 {"fw":"waveshare-analog-clock","lcd":"frame_sent","local":"20:53:31"}
 ```
 
-## Pending: LilyGO T-QT Pro (ESP32-S3, native USB)
+## LilyGO T-QT Pro — 2026-11-12 (outside the plugin)
+
+Sergiu-Dan Stan tested the onboard display of a physical LilyGO T-QT Pro (ESP32-S3).
+The sketch was **flashed outside this plugin**, so this validates the display wiring
+and build options, not the plugin's tools. Entry added on 2026-12-26 from the note in
+[`lilygo_t_qt_pro.toml`](../mcp/omarchy_hardware/profiles/lilygo_t_qt_pro.toml).
+
+| Check | Observed result |
+|---|---|
+| Build | arduino-cli with Arduino_GFX 1.6.8, FQBN options `FlashSize=4M,PSRAM=enabled,CDCOnBoot=cdc`. |
+| Display | The image was shown on the GC9107 128 × 128 SPI panel: DC 6, CS 5, SCK 3, MOSI 2, RST 1, backlight GPIO10 active low. |
+
+Buttons, battery and other pins were not tested.
+
+## Pending: LilyGO T-QT Pro through the plugin (ESP32-S3, native USB)
 
 To run when the board is next plugged in. **None of this has been run yet**, so
-the T-QT Pro has no validation row; do not fill one until it has.
+the T-QT Pro has no plugin validation row; do not fill one until it has.
 
 1. `list_boards` shows "ESP32 (native USB)".
 2. `board_probe` reports ESP32-S3, 4 MB flash, 2 MB PSRAM.
