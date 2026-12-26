@@ -169,6 +169,49 @@ def test_pin_conflicts_and_supply_pins():
     assert any("D6 is a signal pin" in m for m in errors_)
 
 
+def test_swapped_power_and_ground_fail():
+    result = server.wiring_check([
+        {"pin": "5V", "part": "BME280", "role": "ground"},
+        {"pin": "GND", "part": "BME280", "role": "power"},
+    ], fqbn="arduino:avr:uno")
+    assert result["verdict"] == "fail" and result["counts"]["error"] == 2
+    errors_ = _messages(result, "error")
+    assert any("5V is a power pin, not a ground" in m for m in errors_)
+    assert any("GND is a ground pin; it cannot power BME280" in m for m in errors_)
+
+
+def test_swapped_supply_on_physical_header_positions_fails():
+    # Pi header: position 2 is 5 V, position 6 is ground.
+    swapped = _check("raspberry_pi_40pin", [
+        {"pin": "PIN2", "part": "sensor", "role": "ground"},
+        {"pin": "PIN6", "part": "sensor", "role": "power"},
+    ])
+    assert swapped["verdict"] == "fail" and swapped["counts"]["error"] == 2
+    correct = _check("raspberry_pi_40pin", [
+        {"pin": "PIN2", "part": "sensor", "role": "power"},
+        {"pin": "PIN6", "part": "sensor", "role": "ground"},
+    ])
+    assert correct["verdict"] == "pass", correct["findings"]
+
+
+@pytest.mark.parametrize("role", ["power", "ground"])
+@pytest.mark.parametrize(
+    "profile_id, pin",
+    [
+        ("arduino_uno_r3", "AREF"),
+        ("esp32_devkitc", "EN"),
+        ("raspberry_pi_pico", "RUN"),
+        ("raspberry_pi_pico", "3V3_EN"),
+        ("raspberry_pi_pico", "ADC_VREF"),
+        ("stm32_nucleo64_f4", "IOREF"),
+    ],
+)
+def test_control_and_reference_pins_are_not_supplies(profile_id, pin, role):
+    result = _check(profile_id, [{"pin": pin, "part": "sensor", "role": role}])
+    assert result["verdict"] == "fail"
+    assert any(f"{pin} is a control or reference pin" in m for m in _messages(result, "error"))
+
+
 def test_unknown_pin_and_pi_header_aliases():
     bad = _check("arduino_uno_r3", [{"pin": "D99", "part": "x", "role": "digital_out"}])
     assert any("D99 is not a pin" in m for m in _messages(bad, "error"))
