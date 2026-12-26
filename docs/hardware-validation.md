@@ -6,6 +6,19 @@ stand in for this file: they never open a real `/dev/ttyACM*` or SSH to a Pi.
 Fill a row only after running the command on the named hardware. Empty cells mean
 the check has not been done. Do not invent results.
 
+## Waveshare ESP32-C3-LCD-0.71 — 2026-12-26
+
+Maintainer's report, with a photo as the only evidence. Sergiu-Dan Stan flashed a
+display sketch through the plugin on the same board model as in the 2026-12-14
+session below.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Flash through the plugin | Reported as done by the maintainer | No tool output or audit record saved here |
+| LCD shows the new sketch | "Mechatronics" and "26.12.2026" inside a cyan ring on blue | [photo](hardware-validation/waveshare-esp32-c3-2026-12-26.jpg) (cropped and rotated) |
+
+Not recorded: plugin release, MCP tools called, FQBN, sketch source and serial output.
+
 ## Waveshare ESP32-C3-LCD-0.71 — 2026-12-14
 
 Codex tested a physical [Waveshare ESP32-C3-LCD-0.71](https://docs.waveshare.com/ESP32-C3-LCD-0.71)

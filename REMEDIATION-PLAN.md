@@ -4,6 +4,15 @@ This document tracks the security and reliability remediation work for
 `omarchy-hardware`. It is intentionally versioned so that planning, model
 interventions, implementation decisions, and validation remain visible in Git.
 
+### 2026-12-26 — Claude: Waveshare display test in the hardware log
+
+Branch: `agent/claude/waveshare-2026-12-26`. The maintainer flashed a "Mechatronics
+26.12.2026" screen to the Waveshare ESP32-C3-LCD-0.71 through the plugin and asked for it
+to be recorded. Documentation only: a dated section in `docs/hardware-validation.md` and
+the photo.
+- **Evidence:** the maintainer's report and the photo. Claude did not run or observe the
+  test. The plugin release, tool calls, FQBN and serial output are listed as not recorded.
+
 ### 2026-11-14 — Claude (orchestrating Codex, Copilot, OpenCode, Antigravity): display boards, device reference
 
 Branch: `integration/0.2.0`, second part. Same method: one brief and one worktree per task,
