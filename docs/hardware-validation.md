@@ -6,6 +6,32 @@ stand in for this file: they never open a real `/dev/ttyACM*` or SSH to a Pi.
 Fill a row only after running the command on the named hardware. Empty cells mean
 the check has not been done. Do not invent results.
 
+## Waveshare ESP32-C3-LCD-0.71 — 2026-12-26
+
+Claude Code (Opus 5.6) tested the plugin through its MCP tools at Sergiu-Dan Stan's
+request, on the board recorded in the 2026-12-14 session below. The installed plugin
+was **0.2.0** (checkout `4549fb9`, with an uncommitted local change to `ids.py`),
+so this is not a test of 0.2.4.
+
+| Check | MCP tools | Observed result |
+|---|---|---|
+| Recognition and history | `board_history` | The board on `/dev/ttyACM0` was recognised, with its five uploads from 2026-12-14. It has no label. |
+| Board profile | `board_profile` | `PROFILE_NOT_FOUND`, by port and by FQBN `esp32:esp32:esp32c3`: there is no ESP32-C3 profile. The candidates suggested for the port were all ESP32-S3 boards. Display pins came from the earlier sketches. |
+| Unconfigured features | `parts_inventory`, `ming_status` | Reported no parts list, and the MING tools as disabled, each with a setup hint. |
+| Build and flash | `compile_sketch`, `upload_sketch` | `mechatronics_date` compiled and, after the operator's go-ahead, flashed with hash verification. It draws "Mechatronics" and "26.12.2026". FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio`, Espressif Arduino core 3.3.12, GFX Library for Arduino 1.6.8. |
+| LCD picture | Operator observation | The operator confirmed that the screen shows "Mechatronics" with "26.12.2026" below it. |
+| USB serial | `serial_open`, `serial_expect`, `serial_close` | The firmware line and the self-test line both matched in `json` mode at 115200 baud. |
+
+Serial output:
+
+```jsonl
+{"fw":"mechatronics_date","build":"Dec 26 2026 20:02:41"}
+{"selftest":true}
+```
+
+The self-test covers display initialisation only; the picture was checked by eye. No
+firmware backup was taken in this session.
+
 ## Waveshare ESP32-C3-LCD-0.71 — 2026-12-14
 
 Codex tested a physical [Waveshare ESP32-C3-LCD-0.71](https://docs.waveshare.com/ESP32-C3-LCD-0.71)
@@ -27,10 +53,24 @@ Selected serial output from the clock check:
 {"fw":"waveshare-analog-clock","lcd":"frame_sent","local":"20:53:31"}
 ```
 
-## Pending: LilyGO T-QT Pro (ESP32-S3, native USB)
+## LilyGO T-QT Pro — 2026-11-12 (outside the plugin)
+
+Sergiu-Dan Stan tested the onboard display of a physical LilyGO T-QT Pro (ESP32-S3).
+The sketch was **flashed outside this plugin**, so this validates the display wiring
+and build options, not the plugin's tools. Entry added on 2026-12-26 from the note in
+[`lilygo_t_qt_pro.toml`](../mcp/omarchy_hardware/profiles/lilygo_t_qt_pro.toml).
+
+| Check | Observed result |
+|---|---|
+| Build | arduino-cli with Arduino_GFX 1.6.8, FQBN options `FlashSize=4M,PSRAM=enabled,CDCOnBoot=cdc`. |
+| Display | The image was shown on the GC9107 128 × 128 SPI panel: DC 6, CS 5, SCK 3, MOSI 2, RST 1, backlight GPIO10 active low. |
+
+Buttons, battery and other pins were not tested.
+
+## Pending: LilyGO T-QT Pro through the plugin (ESP32-S3, native USB)
 
 To run when the board is next plugged in. **None of this has been run yet**, so
-the T-QT Pro has no validation row; do not fill one until it has.
+the T-QT Pro has no plugin validation row; do not fill one until it has.
 
 1. `list_boards` shows "ESP32 (native USB)".
 2. `board_probe` reports ESP32-S3, 4 MB flash, 2 MB PSRAM.
