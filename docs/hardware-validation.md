@@ -6,6 +6,31 @@ stand in for this file: they never open a real `/dev/ttyACM*` or SSH to a Pi.
 Fill a row only after running the command on the named hardware. Empty cells mean
 the check has not been done. Do not invent results.
 
+## Waveshare ESP32-C3-LCD-0.71 — 2026-12-26
+
+Claude Code (Opus 5.6) tested the plugin through its MCP tools at Sergiu-Dan Stan's
+request, on the board recorded in the 2026-12-14 session below. The installed plugin
+was **0.2.0** (checkout `4549fb9`, with an uncommitted local change to `ids.py`),
+so this is not a test of 0.2.4.
+
+| Check | MCP tools | Observed result |
+|---|---|---|
+| Recognition and history | `board_history` | The board on `/dev/ttyACM0` was recognised, with its five uploads from 2026-12-14. It has no label. |
+| Board profile | `board_profile` | `PROFILE_NOT_FOUND`, by port and by FQBN `esp32:esp32:esp32c3`: there is no ESP32-C3 profile. The candidates suggested for the port were all ESP32-S3 boards. Display pins came from the earlier sketches. |
+| Unconfigured features | `parts_inventory`, `ming_status` | Reported no parts list, and the MING tools as disabled, each with a setup hint. |
+| Build and flash | `compile_sketch`, `upload_sketch` | `mechatronics_date` compiled and, after the operator's go-ahead, flashed with hash verification. It draws "Mechatronics" and "26.12.2026". FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio`, Espressif Arduino core 3.3.12, GFX Library for Arduino 1.6.8. |
+| USB serial | `serial_open`, `serial_expect`, `serial_close` | The firmware line and the self-test line both matched in `json` mode at 115200 baud. |
+
+Serial output:
+
+```jsonl
+{"fw":"mechatronics_date","build":"Dec 26 2026 20:02:41"}
+{"selftest":true}
+```
+
+The self-test covers display initialisation only. The operator had not confirmed the
+picture on the LCD when this was written. No firmware backup was taken in this session.
+
 ## Waveshare ESP32-C3-LCD-0.71 — 2026-12-14
 
 Codex tested a physical [Waveshare ESP32-C3-LCD-0.71](https://docs.waveshare.com/ESP32-C3-LCD-0.71)
