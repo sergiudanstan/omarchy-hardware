@@ -19,7 +19,7 @@ so this is not a test of 0.2.4.
 | Board profile | `board_profile` | `PROFILE_NOT_FOUND`, by port and by FQBN `esp32:esp32:esp32c3`: there is no ESP32-C3 profile. The candidates suggested for the port were all ESP32-S3 boards. Display pins came from the earlier sketches. |
 | Unconfigured features | `parts_inventory`, `ming_status` | Reported no parts list, and the MING tools as disabled, each with a setup hint. |
 | Build and flash | `compile_sketch`, `upload_sketch` | `mechatronics_date` compiled and, after the operator's go-ahead, flashed with hash verification. It draws "Mechatronics" and "26.12.2026". FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio`, Espressif Arduino core 3.3.12, GFX Library for Arduino 1.6.8. |
-| LCD picture | Operator observation | The operator confirmed that the screen shows "Mechatronics" with "26.12.2026" below it. |
+| LCD picture | Operator observation | The operator confirmed that the screen shows "Mechatronics" with "26.12.2026" below it. [Photo](hardware-validation/waveshare-esp32-c3-2026-12-26.jpg), cropped and rotated. |
 | USB serial | `serial_open`, `serial_expect`, `serial_close` | The firmware line and the self-test line both matched in `json` mode at 115200 baud. |
 
 Serial output:

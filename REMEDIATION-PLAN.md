@@ -4,6 +4,13 @@ This document tracks the security and reliability remediation work for
 `omarchy-hardware`. It is intentionally versioned so that planning, model
 interventions, implementation decisions, and validation remain visible in Git.
 
+### 2026-12-26 — Claude: photo of the Waveshare display test
+
+Branch: `agent/claude/waveshare-2026-12-26`. Adds the operator's photo of the
+"Mechatronics 26.12.2026" screen to the 2026-12-26 Waveshare entry in
+`docs/hardware-validation.md`. The test record itself came with #130; this branch's own
+shorter entry was dropped in its favour when `main` was merged in. Documentation only.
+
 ### 2026-11-14 — Claude (orchestrating Codex, Copilot, OpenCode, Antigravity): display boards, device reference
 
 Branch: `integration/0.2.0`, second part. Same method: one brief and one worktree per task,
