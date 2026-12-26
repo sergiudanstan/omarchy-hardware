@@ -55,6 +55,9 @@ I2C = {"i2c_sda", "i2c_scl"}
 SHARED = {"i2c_sda", "i2c_scl", "spi_mosi", "spi_miso", "spi_sck", "power", "ground", "onewire"}
 LOADS = {"none", "led", "relay", "motor", "servo", "solenoid", "buzzer", "other_inductive"}
 INDUCTIVE = {"relay", "motor", "solenoid", "other_inductive"}
+# Header pins that profiles list under [[power]] but that supply nothing: enables, resets
+# and voltage references.
+NOT_A_SUPPLY = {"EN", "3V3_EN", "RUN", "AREF", "ADC_VREF", "IOREF"}
 MAX_CONNECTIONS = 80
 _KEYS = {"pin", "part", "role", "part_voltage", "load", "current_ma", "i2c_address", "driver", "pull_up"}
 _ADDRESS = re.compile(r"0x[0-7][0-9a-f]")
@@ -159,6 +162,17 @@ def check(profile: dict[str, Any], connections: object) -> dict[str, Any]:
         if role in ("power", "ground"):
             if not caps & {"power", "ground"}:
                 add("error", label, f"{label} is a signal pin, not a supply. Power {wire['part']} from a supply pin.")
+            elif label.upper() in NOT_A_SUPPLY:
+                add("error", label, f"{label} is a control or reference pin, not a supply. Connect the {role} of "
+                                    f"{wire['part']} to a {'supply' if role == 'power' else 'GND'} pin.")
+            elif role not in caps:
+                # Swapped supply wires can destroy the part and the board.
+                if role == "power":
+                    add("error", label, f"{label} is a ground pin; it cannot power {wire['part']}. Use a supply pin "
+                                        f"of the right voltage.")
+                else:
+                    add("error", label, f"{label} is a power pin, not a ground. Connect the ground of {wire['part']} "
+                                        f"to GND.")
             continue
         if caps & {"power", "ground"}:
             add("error", label, f"{label} is a supply pin; it cannot carry the {role} signal for {wire['part']}.")

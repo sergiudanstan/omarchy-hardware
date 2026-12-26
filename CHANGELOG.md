@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-26
+
+Fixes the plugin marketplace review's finding on `wiring_check`.
+
+### Fixed
+- `wiring_check` fails a plan that swaps power and ground (a part's ground on a supply pin,
+  or its power on a ground pin). It used to report a pass, although such wiring can damage
+  the part and the board.
+- `wiring_check` fails a plan that powers or grounds a part from a control or reference pin
+  (`EN`, `3V3_EN`, `RUN`, `AREF`, `ADC_VREF`, `IOREF`). These used to pass as supplies.
+
 ## [0.2.3] - 2026-12-24
 
 Fixes from a full review of 0.2.2 on current Omarchy (4.6, Python 3.14, OpenSSL 4), and
@@ -847,7 +858,9 @@ First release.
   that hosted runners do not provide. `BoardsModel.js` is syntax-checked instead.
 - Single maintainer, so OpenSSF Scorecard's Code-Review and Contributors checks cannot pass.
 
-[Unreleased]: https://github.com/sergiudanstan/omarchy-hardware/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/sergiudanstan/omarchy-hardware/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/sergiudanstan/omarchy-hardware/releases/tag/v0.2.4
+[0.2.3]: https://github.com/sergiudanstan/omarchy-hardware/releases/tag/v0.2.3
 [0.2.2]: https://github.com/sergiudanstan/omarchy-hardware/releases/tag/v0.2.2
 [0.2.1]: https://github.com/sergiudanstan/omarchy-hardware/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sergiudanstan/omarchy-hardware/releases/tag/v0.2.0
